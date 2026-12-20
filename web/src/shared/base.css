@@ -1,0 +1,51 @@
+@import '@fontsource/bricolage-grotesque/latin-500.css';
+@import '@fontsource/bricolage-grotesque/latin-700.css';
+@import '@fontsource/bricolage-grotesque/latin-800.css';
+@import '@fontsource/space-mono/latin-400.css';
+@import '@fontsource/space-mono/latin-700.css';
+
+/* Race Night's chunky look in its Christmas colours, plus the loud ones Bongo brings to the party. */
+:root {
+  --ink: #1B0E0E;
+  --paper: #FFF8EE;
+  --panel: #FFFFFF;
+  --berry: #C8102E;
+  --pine: #0B6E3A;
+  --gold: #FFC83D;
+  --pink: #FF3DA5;
+  --cyan: #19D3F3;
+  --lime: #B8F23C;
+  --grape: #5B2A86;
+  --hot: var(--berry);
+  --sun: var(--gold);
+  --sky: #1F5BFF;
+  --mint: #00B86B;
+  --muted: #6B6253;
+  --font: 'Bricolage Grotesque', system-ui, sans-serif;
+  --mono: 'Space Mono', ui-monospace, monospace;
+  --line: 4px solid var(--ink);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--font); color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); }
+
+/* Wordmark */
+.logo text { font-family: var(--font); font-weight: 800; }
+.logo-bongo { font-size: 74px; letter-spacing: -3px; }
+.logo-bingo { font-size: 104px; letter-spacing: -5px; fill: currentColor; }
+.logo-ball-num { font-size: 34px; letter-spacing: -1px; }
+
+/* A bingo ball */
+.ball {
+  --d: 64px; width: var(--d); height: var(--d); border-radius: 50%; flex: none;
+  display: inline-grid; place-items: center; position: relative;
+  background: var(--ball, var(--gold)); color: var(--ink); border: calc(var(--d) * .06) solid var(--ink);
+  font-weight: 800; font-size: calc(var(--d) * .46); letter-spacing: -1px; line-height: 1;
+}
+.ball::before {
+  content: ''; position: absolute; inset: 12%; border-radius: 50%; background: #fff; border: calc(var(--d) * .035) solid var(--ink);
+}
+.ball > span { position: relative; }
