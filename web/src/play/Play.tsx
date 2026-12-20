@@ -174,7 +174,8 @@ function CardScreen({ code, state, round, me, offset, onMe }: {
   const have = useMemo(() => new Set(marks), [marks]);
   const kind = round.claim?.kind ?? round.stage;
   const need = kind ? toGo(card, round.type, have, kind) : 99;
-  const done = fullRows(card, round.type, have);
+  // Finished lines light up only while a line prize is still to be won.
+  const done = kind === 'house' ? [] : fullRows(card, round.type, have);
   const playing = state.phase === 'playing' || state.phase === 'bingo';
   const locked = me.lockedUntil > now;
   const iWon = !!round.claim?.winners.some((w) => w.ticketNo === me.ticketNo);

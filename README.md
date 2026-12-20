@@ -27,7 +27,6 @@ kept in step live. About 30 phones is well within what it handles.
 | 4 | The Rave Round | Speed bingo: 9 numbers from 1–30, fast | full house (the biggest prize) |
 
 Rounds, names, prize shares and silly bonus prizes can all be changed in **Admin → Rounds**.
-Along the way the TV throws in random **Bongo moments** (dance break, conga, paper hats on…), kept family friendly.
 
 ## Before the night
 
@@ -92,6 +91,6 @@ npm run build && npm start   # production build on :8080
 Needs Node 22.18 or newer (the server runs TypeScript directly). Without `MEDIA_BUCKET` everything is stored
 in `.data/` on disk.
 
-- `shared/` types, card dealing, the playlists, the bingo calls and Bongo moments
+- `shared/` types, card dealing, the playlists, the bingo calls and forfeits
 - `server/engine.ts` the rules (dealing, calling, checking claims, prize split); `server/app.ts` the API
 - `web/src/play` phones · `web/src/display` TV · `web/src/admin` admin (Live, Till, Rounds, Songs, Host, Settings)

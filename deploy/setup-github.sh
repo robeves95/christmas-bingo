@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup so the GitHub Actions "Deploy" workflow can ship merges to main.
-# Run ./deploy/deploy.sh first. Safe to re-run. Needs gcloud (project owner) and gh (repo admin).
+# Run ./deploy/deploy.sh first. Safe to re-run. Needs gcloud (project owner). With the GitHub CLI (gh) it also sets the two repo variables;
+# without it, it prints them for you to add on the website.
 # No keys are created or stored: GitHub proves who it is to Google with Workload Identity.
 set -euo pipefail
 PROJECT="${PROJECT:-race-night-app}"
@@ -35,6 +36,19 @@ g iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role=roles/iam.work
   --member="principalSet://iam.googleapis.com/$POOL/attribute.repository/$REPO" >/dev/null
 
 echo "==> GitHub repo variables"
-gh variable set GCP_WIF_PROVIDER --repo "$REPO" --body "$POOL/providers/$PROVIDER"
-gh variable set GCP_DEPLOY_SA --repo "$REPO" --body "$DEPLOY_SA"
-echo "Done. Merges to main are now tested and deployed."
+if command -v gh >/dev/null 2>&1 && gh variable set GCP_WIF_PROVIDER --repo "$REPO" --body "$POOL/providers/$PROVIDER" \
+   && gh variable set GCP_DEPLOY_SA --repo "$REPO" --body "$DEPLOY_SA"; then
+  echo "Done. Merges to main are now tested and deployed."
+else
+  # No GitHub CLI (or not logged in): the same two values can be typed in on the website.
+  echo "The Google side is ready. Now add two variables on GitHub:"
+  echo "  https://github.com/$REPO/settings/variables/actions  ->  New repository variable"
+  echo
+  echo "  Name : GCP_WIF_PROVIDER"
+  echo "  Value: $POOL/providers/$PROVIDER"
+  echo
+  echo "  Name : GCP_DEPLOY_SA"
+  echo "  Value: $DEPLOY_SA"
+  echo
+  echo "After that, merges to main are tested and deployed."
+fi

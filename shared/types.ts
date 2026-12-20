@@ -18,8 +18,6 @@ export interface Config {
   clipSec: number; // how long each song plays in a music round
   /** Address printed in the ticket QR codes. Empty: the server's PUBLIC_URL, or wherever admin is open. */
   publicUrl: string;
-  /** Random "Bongo moments" (dance breaks and the like) during rounds. */
-  moments: boolean;
   /** The TV's own voice reads a number when the Virtual Host has no clip for it. */
   speakCalls: boolean;
 }
@@ -71,8 +69,6 @@ export interface Round {
   cards: Record<string, number[]>; // ticket id -> cells, row by row (0 = blank)
   claim: Claim | null;
   wins: Win[];
-  /** Call numbers (1-based) at which a Bongo moment fires. */
-  momentAt: number[];
   host?: { intro: Clip };
 }
 
@@ -87,7 +83,6 @@ export interface Ticket {
   clientId: string | null;
 }
 
-export interface Moment { id: number; key: string; until: number }
 export interface Flash { id: number; name: string; forfeit: string; at: number }
 
 export interface Meta {
@@ -97,7 +92,6 @@ export interface Meta {
   nextTicketNo: number;
   auto: boolean; // calls are made automatically
   resumeAt: number | null; // automatic calling waits until then (after a win, at the start of a round)
-  moment: Moment | null;
   flash: Flash | null;
 }
 
@@ -234,7 +228,6 @@ export interface PublicState {
   pot: { gross: number; charity: number; prizes: number };
   rounds: RoundSummary[];
   round: PublicRound | null;
-  moment: { id: number; title: string; text: string; emoji: string; until: number } | null;
   flash: Flash | null;
   /** Virtual Host: the TV plays `cue.urls` in order whenever `cue.id` changes (empty = stop).
    *  `videos[i]`, when set, is a lip-synced avatar video of `urls[i]`, played (with its sound) instead. */

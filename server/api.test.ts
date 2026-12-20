@@ -124,7 +124,7 @@ describe('API', () => {
     assert.equal((await call('POST', `/api/play/${code}/bingo`, { roundId })).status, 429, 'locked for a moment after a false call');
     clock += 11_000;
 
-    // Call until Rob has a line. A Bongo moment may come up instead of a call along the way.
+    // Call until Rob has a line.
     for (let i = 0; i < 80; i++) {
       const ov = await overview();
       const called = new Set(ov.state.round!.called.map((c) => c.n));

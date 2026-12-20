@@ -31,7 +31,7 @@ function playToBingo(db: DB, rng: () => number, now: { t: number }) {
       return winners;
     }
     now.t += 1000;
-    draw(db, now.t, rng);
+    draw(db, now.t);
   }
 }
 
@@ -112,8 +112,8 @@ describe('a night', () => {
     advance(db, 2000, rng);
     assert.equal(db.meta.phase, 'playing');
     assert.equal(nextCallAt(db, r), 5000, 'the first call waits three seconds');
-    assert.equal(autoStep(db, 4000, rng), null);
-    assert.equal(autoStep(db, 5000, rng), 'call');
+    assert.equal(autoStep(db, 4000), false);
+    assert.equal(autoStep(db, 5000), true);
     let s = publicState(db, 6000);
     assert.equal(s.round!.call!.title, null, 'still playing: no title');
     assert.equal(s.round!.called[0].title, null);
@@ -127,8 +127,7 @@ describe('a night', () => {
     const rng = seeded(21);
     const now = { t: 10_000 };
     advance(db, 1, rng); advance(db, 2, rng);
-    db.config.moments = false;
-    draw(db, now.t, rng);
+    draw(db, now.t);
     const bad = claimBingo(db, 't1', now.t, rng);
     assert.equal(bad.ok, false);
     assert.equal(db.meta.phase, 'playing');
@@ -183,20 +182,6 @@ describe('a night', () => {
     assert.ok(s.rounds.every((r) => r.prizes.every((p) => p.winners.length > 0)));
   });
 
-  it('fires Bongo moments instead of a call, and waits for them', () => {
-    const db = night(3);
-    const rng = seeded(8);
-    advance(db, 1, rng); advance(db, 2, rng);
-    const r = currentRound(db)!;
-    assert.equal(r.momentAt.length, 2);
-    r.momentAt = [1];
-    assert.equal(draw(db, 10_000, rng), 'moment');
-    assert.equal(r.drawn, 0);
-    assert.ok(publicState(db, 10_001).moment);
-    assert.equal(autoStep(db, 20_000, rng), null, 'still dancing');
-    assert.equal(autoStep(db, 25_000, rng), 'call');
-    assert.equal(publicState(db, 25_001).moment, null);
-  });
 });
 
 describe('editing rounds', () => {

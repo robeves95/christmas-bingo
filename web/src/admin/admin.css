@@ -255,7 +255,7 @@ label.btn.disabled { opacity: .45; pointer-events: none; }
 .btn.on { background: var(--ink); color: var(--sun); }
 .chip-ok { background: var(--mint); color: #fff; }
 .control-extra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 2px dashed var(--ink); }
-.moment-pick, .cell-input, .add-song input { border: 3px solid var(--ink); background: #fff; font: inherit; font-weight: 700; padding: 8px 10px; }
+.cell-input, .add-song input { border: 3px solid var(--ink); background: #fff; font: inherit; font-weight: 700; padding: 8px 10px; }
 .cell-input { padding: 5px 8px; border-width: 2px; min-width: 0; }
 .cell-input.num { width: 76px; }
 .sweat { margin-top: 14px; background: var(--pink); color: #fff; border: 3px solid var(--ink); padding: 10px 14px; font-weight: 800; }

@@ -1,5 +1,5 @@
 // The Bongo in Bongo Bingo: bingo calls with something for the room to shout back, the random
-// "Bongo moments", and the forfeits for a false call. All family-friendly.
+// and the forfeits for a false call. All family-friendly.
 
 export interface CallName { name: string; shout?: string }
 
@@ -96,23 +96,6 @@ export const CALLS: Record<number, CallName> = {
   89: { name: 'Nearly there' },
   90: { name: 'Top of the shop', shout: 'Cheers!' },
 };
-
-export interface BongoMoment { key: string; emoji: string; title: string; text: string }
-export const MOMENT_SECONDS = 15;
-export const MOMENTS: BongoMoment[] = [
-  { key: 'dance', emoji: '🕺', title: 'Dance break!', text: 'Everybody up. Yes, you too, Grandad.' },
-  { key: 'conga', emoji: '🚂', title: 'Conga!', text: 'Once round the room and back before the next call.' },
-  { key: 'hats', emoji: '👑', title: 'Paper hats on!', text: 'Nobody plays bare-headed. Borrow one if you must.' },
-  { key: 'swap', emoji: '🪑', title: 'Swap seats!', text: 'Everyone move one chair to the left. Take your phone.' },
-  { key: 'wave', emoji: '🌊', title: 'Mexican wave!', text: 'It starts at the telly end. Go!' },
-  { key: 'cheers', emoji: '🥂', title: 'Cheers!', text: 'Glasses up. To family, friends and full houses.' },
-  { key: 'sing', emoji: '🎤', title: 'Sing it!', text: 'Jingle Bells, first verse, as loud as you can.' },
-  { key: 'guitar', emoji: '🎸', title: 'Air guitar!', text: 'Ten seconds. Give it everything you have.' },
-  { key: 'reindeer', emoji: '🦌', title: 'Reindeer roll call!', text: 'Shout the name of your favourite reindeer. All at once.' },
-  { key: 'cracker', emoji: '🎉', title: 'Cracker pull!', text: 'Find a partner, find a cracker, pull. Worst joke wins.' },
-  { key: 'hug', emoji: '🤗', title: 'Hug your neighbour!', text: 'Then have a sneaky look at their card.' },
-  { key: 'santa', emoji: '🎅', title: 'Ho ho ho!', text: 'Best Father Christmas laugh in the room. Three, two, one...' },
-];
 
 export const FORFEITS = [
   'Stand up and take a bow',
