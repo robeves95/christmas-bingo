@@ -1,0 +1,291 @@
+// Types shared by the API server and the web apps (TV, admin, players' phones).
+
+export type Phase = 'lobby' | 'intro' | 'playing' | 'bingo' | 'roundEnd' | 'finale';
+export const PHASES: Phase[] = ['lobby', 'intro', 'playing', 'bingo', 'roundEnd', 'finale'];
+
+/** music: a 3x5 card of songs. classic: a 90-ball ticket. speed: a 3x3 card of 1-30, full house only. */
+export type RoundType = 'music' | 'classic' | 'speed';
+export type PrizeKind = 'line' | 'twoLines' | 'house';
+export const PRIZE_ORDER: PrizeKind[] = ['line', 'twoLines', 'house'];
+export const PRIZE_LABEL: Record<PrizeKind, string> = { line: 'One line', twoLines: 'Two lines', house: 'Full house' };
+export type RoundStatus = 'pending' | 'active' | 'done';
+
+export interface Config {
+  title: string;
+  ticketPrice: number; // pence, one ticket covers every round
+  charityPct: number; // 0-100, taken from the ticket money before prizes
+  roundTo: number; // pence, prizes are rounded down to this
+  clipSec: number; // how long each song plays in a music round
+  /** Address printed in the ticket QR codes. Empty: the server's PUBLIC_URL, or wherever admin is open. */
+  publicUrl: string;
+  /** Random "Bongo moments" (dance breaks and the like) during rounds. */
+  moments: boolean;
+  /** The TV's own voice reads a number when the Virtual Host has no clip for it. */
+  speakCalls: boolean;
+}
+
+export interface Song {
+  id: number;
+  list: string; // key of the playlist it belongs to
+  title: string;
+  artist: string;
+  fileName: string; // expected at songs/<fileName> in the media bucket
+  start: number; // seconds into a full-length track where the clip starts
+}
+export interface Playlist { key: string; name: string }
+
+export interface Prize {
+  kind: PrizeKind;
+  share: number; // weight: its part of the pot is share / (sum of every prize's share)
+  bonus: string; // a silly extra prize, e.g. "a box of Coco Pops"
+}
+
+export interface Win {
+  kind: PrizeKind;
+  ticketIds: string[];
+  amountEach: number;
+  at: number;
+}
+
+/** A valid BINGO call being celebrated on the TV; more players can join it until admin moves on. */
+export interface Claim {
+  kind: PrizeKind;
+  ticketIds: string[];
+  at: number;
+}
+
+export interface Round {
+  id: string;
+  order: number;
+  name: string;
+  type: RoundType;
+  list: string; // music rounds: the playlist key
+  prizes: Prize[];
+  pace: number; // seconds between calls when auto-calling (music: gap after each clip)
+  status: RoundStatus;
+  // ---- play state (set when the round starts) ----
+  sequence: number[]; // every item in the order it will be called
+  drawn: number; // how many have been called
+  callAt: number | null; // when the latest call was made
+  stage: number; // index into prizes of the prize being played for
+  cards: Record<string, number[]>; // ticket id -> cells, row by row (0 = blank)
+  claim: Claim | null;
+  wins: Win[];
+  /** Call numbers (1-based) at which a Bongo moment fires. */
+  momentAt: number[];
+  host?: { intro: Clip };
+}
+
+export interface Ticket {
+  id: string;
+  no: number;
+  code: string; // in the QR code: lets one phone play this ticket
+  name: string | null;
+  joinedAt: number | null;
+  createdAt: number;
+  voided: boolean;
+  clientId: string | null;
+}
+
+export interface Moment { id: number; key: string; until: number }
+export interface Flash { id: number; name: string; forfeit: string; at: number }
+
+export interface Meta {
+  phase: Phase;
+  currentRoundId: string | null;
+  startedAt: number | null;
+  nextTicketNo: number;
+  auto: boolean; // calls are made automatically
+  resumeAt: number | null; // automatic calling waits until then (after a win, at the start of a round)
+  moment: Moment | null;
+  flash: Flash | null;
+}
+
+// ---- Virtual Host ----------------------------------------------------------------------------
+export interface ClipAudio {
+  path: string; // object path in the media bucket
+  text: string; // the text it was generated from
+  voiceId: string;
+  modelId: string;
+  at: number;
+}
+/** A lip-synced video of the host saying this clip's audio (made outside the app, e.g. HeyGen). */
+export interface ClipAvatar {
+  path: string;
+  audioAt: number; // the `at` of the audio it was made from: a regenerated voice makes it stale
+  at: number;
+}
+export interface Clip {
+  text: string;
+  audio: ClipAudio | null;
+  avatar?: ClipAvatar | null;
+  /** True while the text is our own draft: it is re-drafted when rounds change. Editing clears it. */
+  auto?: boolean;
+}
+
+export interface HostSettings {
+  enabled: boolean;
+  voiceId: string | null;
+  voiceName: string | null;
+  modelId: string;
+  /** Speak winners' names as they win (made on the spot, so it needs the API key on the night). */
+  live: boolean;
+  welcome: Clip;
+  finale: Clip;
+  falseCall: Clip;
+  /** Number calls, by number ("1".."90"). */
+  calls: Record<string, Clip>;
+  /** Object path of the host's picture (the source image for avatar videos). */
+  avatarImage?: string | null;
+}
+
+export type ClipStatus = 'empty' | 'missing' | 'stale' | 'ready';
+export interface HostItem {
+  target: string; // "welcome" | "finale" | "false" | "<roundId>:intro" | "call:<n>"
+  group: string;
+  label: string;
+  text: string;
+  status: ClipStatus;
+  url: string | null;
+  avatar: 'none' | 'ready' | 'stale';
+  videoUrl: string | null;
+}
+export interface HostView {
+  hasKey: boolean;
+  enabled: boolean;
+  live: boolean;
+  voiceId: string | null;
+  voiceName: string | null;
+  modelId: string;
+  models: { id: string; name: string }[];
+  avatarImageUrl: string | null;
+  items: HostItem[];
+}
+export interface HostVoice {
+  voiceId: string;
+  name: string;
+  category: string;
+  previewUrl: string | null;
+}
+
+// ---- what the TV and the phones see --------------------------------------------------------------
+export interface CallView {
+  seq: number; // 1-based position in the round
+  n: number; // ball number, or song id
+  at: number;
+  /** Music: the title is revealed once the clip has finished. */
+  title: string | null;
+  artist: string | null;
+  nickname: string | null; // number rounds: "Two fat ladies"
+  shout: string | null; // number rounds: what the room shouts back
+  audioUrl: string | null; // music: the song. Number rounds: the host's call, when made.
+  start: number;
+  clipSec: number;
+}
+
+export interface PrizeView {
+  kind: PrizeKind;
+  amount: number;
+  bonus: string;
+  winners: string[]; // names, once won
+  amountEach: number | null;
+}
+
+export interface RoundSummary {
+  id: string;
+  order: number;
+  name: string;
+  type: RoundType;
+  status: RoundStatus;
+  prizes: PrizeView[];
+}
+
+export interface ClaimView {
+  kind: PrizeKind;
+  winners: { ticketNo: number; name: string }[];
+  amount: number;
+  amountEach: number;
+  bonus: string;
+}
+
+export interface PublicRound extends RoundSummary {
+  rows: number;
+  cols: number;
+  listName: string | null;
+  stage: PrizeKind | null; // what is being played for now
+  drawn: number;
+  total: number;
+  call: CallView | null;
+  called: { seq: number; n: number; title: string | null; artist: string | null }[];
+  /** Music: every song that might be on a card (the phones need the names). */
+  items: { n: number; title: string; artist: string }[] | null;
+  nextAt: number | null; // when the next automatic call is due
+  /** Players who need exactly one / two more for the current prize. */
+  close: { one: number; two: number };
+  claim: ClaimView | null;
+}
+
+export interface PublicState {
+  serverTime: number;
+  night: { title: string; ticketPrice: number; charityPct: number; speakCalls: boolean };
+  phase: Phase;
+  auto: boolean;
+  players: { sold: number; joined: number; names: string[] };
+  pot: { gross: number; charity: number; prizes: number };
+  rounds: RoundSummary[];
+  round: PublicRound | null;
+  moment: { id: number; title: string; text: string; emoji: string; until: number } | null;
+  flash: Flash | null;
+  /** Virtual Host: the TV plays `cue.urls` in order whenever `cue.id` changes (empty = stop).
+   *  `videos[i]`, when set, is a lip-synced avatar video of `urls[i]`, played (with its sound) instead. */
+  host: { enabled: boolean; cue: { id: number; at: number; urls: string[]; videos?: (string | null)[] } | null };
+}
+
+/** One player's own view, sent to their phone alongside the public state. */
+export interface Me {
+  ticketNo: number;
+  name: string | null;
+  voided: boolean;
+  roundId: string | null;
+  card: number[] | null;
+  marks: number[];
+  /** Until this time (server clock) the BINGO button is locked, after a false call. */
+  lockedUntil: number;
+  wins: { round: string; kind: PrizeKind; amount: number }[];
+}
+export interface PlayerView { state: PublicState; me: Me }
+
+// ---- admin ---------------------------------------------------------------------------------------
+export interface AdminPlayer {
+  id: string;
+  no: number;
+  code: string;
+  name: string | null;
+  joined: boolean;
+  voided: boolean;
+  createdAt: number;
+  /** Cells still needed for the current prize (null when no round is running). */
+  toGo: number | null;
+}
+export interface AdminSong extends Song { ready: boolean; url: string | null }
+
+export interface Overview {
+  config: Config;
+  phase: Phase;
+  joinBase: string; // tickets link to <joinBase>/t/<code>
+  rounds: Round[];
+  playlists: Playlist[];
+  songs: AdminSong[];
+  players: AdminPlayer[];
+  canUndo: boolean;
+  /** The song or number being called now, with its name (the TV hides song titles while they play). */
+  nowCalling: string | null;
+  state: PublicState;
+}
+
+export function formatMoney(pence: number): string {
+  const neg = pence < 0;
+  const abs = Math.abs(pence);
+  const s = abs % 100 === 0 ? `£${(abs / 100).toLocaleString('en-GB')}` : `£${(abs / 100).toFixed(2)}`;
+  return neg ? `-${s}` : s;
+}

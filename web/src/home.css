@@ -1,0 +1,4 @@
+.home-code { text-transform: uppercase; font-family: var(--mono); letter-spacing: 6px; text-align: center; font-size: 28px; }
+.home-back { text-align: center; font-weight: 700; color: var(--ink); }
+.home-links { display: flex; gap: 20px; justify-content: center; }
+.home-links a { color: #fff; font: 700 13px var(--mono); text-transform: uppercase; }

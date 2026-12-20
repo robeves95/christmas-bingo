@@ -1,1 +1,97 @@
-# christmas-bingo
+# Bongo Bingo 🎅🪩
+
+The Christmas Night bingo: part Bongo Bingo, part Rock & Roll music bingo, all on people's phones.
+
+- **Buy a ticket at the front.** It prints on the receipt printer with its own QR code.
+- **Scan it, type your name.** Your card for each round appears on your phone. Dab it yourself.
+- **Hit BINGO.** The server checks your card. Right: your name goes up on the TV with confetti.
+  Wrong: your name goes up on the TV with a forfeit.
+- **One ticket plays every round.** The ticket money is the prize pot, shared out automatically.
+
+Same tech as Race Night and Traitors: one small Node server, a TV page, an admin page and a phone page,
+kept in step live. About 30 phones is well within what it handles.
+
+| Page | Address | For |
+| --- | --- | --- |
+| Phones | `/` (or scan the ticket: `/t/<code>`) | players |
+| TV | `/display` | the big screen and the speakers |
+| Admin | `/admin` | whoever runs the night |
+
+## The night (4 rounds, about an hour)
+
+| # | Round | Game | Prizes |
+| --- | --- | --- | --- |
+| 1 | Christmas Crackers | Music bingo: Christmas number ones | line, full house |
+| 2 | Eyes Down, Antlers Up | Classic 90-ball with all the calls ("two fat ladies…") | line, two lines, full house |
+| 3 | Kitchen Disco | Music bingo: party anthems | line, full house |
+| 4 | The Rave Round | Speed bingo: 9 numbers from 1–30, fast | full house (the biggest prize) |
+
+Rounds, names, prize shares and silly bonus prizes can all be changed in **Admin → Rounds**.
+Along the way the TV throws in random **Bongo moments** (dance break, conga, paper hats on…), kept family friendly.
+
+## Before the night
+
+1. **Deploy it** (below) and open `/admin`.
+2. **Songs tab: add the music.** The app ships with two playlists of 30 very well-known songs but **no audio**
+   (songs are copyrighted, so they can't live in this repo). Buy/download each track as an MP3 (Amazon Music and
+   iTunes both sell them all), then drag the whole lot onto the Songs tab. Files are matched to songs by name
+   ("Last Christmas - Wham!.mp3"; anything with the song title in the file name works).
+   - Each song plays as a **20-second clip**. Upload ready-cut 20-second clips, or whole songs: for a whole song
+     the clip starts at the "Clip starts at" second (pre-set to roughly the chorus; press ▶ to check, and adjust).
+   - Swap any song you can't get: remove it and add another. A playlist needs at least 20.
+3. **Till tab: set up the printer.** Use Chrome on the laptop at the door. Pick *USB receipt printer* (or
+   Bluetooth/serial), press *Connect printer*, then *Test print*, and scan the test QR with a phone.
+   No printer? Choose *No printer*: each sale shows its QR code on screen to scan instead.
+4. **Settings tab:** ticket price, % to charity, the name of the night.
+5. **Host tab (optional):** the ElevenLabs Virtual Host. Paste the API key, choose the voice, press
+   *Make all audio*. He welcomes the room, introduces each round, calls all 90 numbers and shames false calls.
+   Upload his photo and add lip-synced videos to any announcement to put him on screen. Tick
+   *Announce winners by name* for live winner shout-outs. Without a host the TV's built-in voice reads the numbers.
+6. **Rehearse**, then **Settings → Start a new night** to clear the test tickets.
+
+## Running it
+
+1. TV: open `/display` in Chrome, full screen, and click once (browsers only allow sound after a click).
+2. **Till:** press `1`–`5` to sell that many tickets. Each prints with its own QR code. One phone per ticket.
+3. The TV lobby shows names as people join. When everyone's in, **Live → Close sales & start Round 1**.
+   That closes ticket sales for good.
+4. Each round: the TV explains it → **Eyes down** → songs/numbers call themselves (or pause and call by hand).
+5. When someone hits BINGO correctly, calling stops and the TV celebrates. Press **Pay out & carry on**.
+   Two winners on the same call? Split it, or hold a dance-off and pick one.
+6. The Live tab lists who is closest, and what to pay each winner. If somebody has won and not noticed,
+   press **Call it for them**. **Undo** steps back one move.
+
+Good to know: a phone that locks or loses the page just scans the ticket again and carries on. A wrong
+BINGO locks that player's button for 10 seconds. Song titles stay hidden on the TV until the clip ends.
+
+## Deploying (Google Cloud, project `race-night-app`)
+
+```bash
+ADMIN_PASSWORD='choose one' ./deploy/deploy.sh
+```
+
+That creates a Cloud Run service `bongo-bingo`, a private bucket for the songs, and its own secrets and
+Firestore collections (prefix `bb_`). Race Night and Traitors are not touched. It then maps
+**https://bingo.fordycechristmas.app** to it and adds the one DNS record (`bingo CNAME ghs.googlehosted.com.`).
+Google takes 15–60 minutes to issue the certificate the first time.
+
+The service runs in `europe-west1` because Cloud Run can't attach custom domains in `europe-west2`.
+
+Optional: `./deploy/setup-github.sh` once, and every merge to `main` deploys itself.
+
+## Developing
+
+```bash
+npm install
+npm run dev        # API on :8080, web on :5173 (admin password: bongo)
+npm test           # rules and API tests
+npm run typecheck
+npm run build && npm start   # production build on :8080
+```
+
+Needs Node 22.18 or newer (the server runs TypeScript directly). Without `MEDIA_BUCKET` everything is stored
+in `.data/` on disk.
+
+- `shared/` types, card dealing, the playlists, the bingo calls and Bongo moments
+- `server/engine.ts` the rules (dealing, calling, checking claims, prize split); `server/app.ts` the API
+- `web/src/play` phones · `web/src/display` TV · `web/src/admin` admin (Live, Till, Rounds, Songs, Host, Settings)
