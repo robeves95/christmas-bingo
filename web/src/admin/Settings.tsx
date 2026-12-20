@@ -51,9 +51,7 @@ export function Settings({ ov, refresh }: { ov: Overview; refresh: () => Promise
       </section>
 
       <section className="panel">
-        <h3>Bongo chaos</h3>
-        <label className="check"><input type="checkbox" checked={c.moments} disabled={busy} onChange={(e) => put({ moments: e.target.checked })} />
-          Surprise Bongo moments during rounds (dance breaks, the conga, paper hats…). You can always fire one by hand from the Live tab.</label>
+        <h3>Number calls</h3>
         <label className="check"><input type="checkbox" checked={c.speakCalls} disabled={busy} onChange={(e) => put({ speakCalls: e.target.checked })} />
           The TV reads out numbers in its own voice when the Virtual Host has no clip for them.</label>
       </section>

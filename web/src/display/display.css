@@ -176,15 +176,6 @@ html, body, #root { height: 100%; overflow: hidden; background: #000; }
 .finale-win em { font-style: normal; font-size: 38px; font-weight: 700; }
 .finale-foot { display: flex; gap: 40px; font: 700 28px var(--mono); text-transform: uppercase; }
 
-/* ---------- Bongo moment ---------- */
-.moment { position: absolute; inset: 0 0 88px; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 40px 100px; background: rgba(27, 14, 14, .35); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
-.moment-tag { font: 700 34px var(--mono); text-transform: uppercase; letter-spacing: 6px; background: var(--lime); color: var(--ink); border: 5px solid var(--shadow); padding: 8px 26px; transform: rotate(-3deg); }
-.moment-emoji { font-size: 220px; line-height: 1.1; animation: wobble .4s ease-in-out infinite alternate; }
-.moment h1 { margin: 0; font-size: 210px; line-height: .85; letter-spacing: -9px; font-weight: 800; color: var(--gold); -webkit-text-stroke: 8px var(--shadow); paint-order: stroke fill; text-shadow: 12px 12px 0 var(--shadow); }
-.moment p { margin: 20px 0 0; font-size: 60px; font-weight: 800; letter-spacing: -1.5px; background: #fff; color: var(--ink); border: 6px solid var(--shadow); box-shadow: 10px 10px 0 var(--shadow); padding: 10px 34px; transform: rotate(1deg); }
-.moment-bar { width: 900px; height: 22px; border: 4px solid var(--shadow); background: #fff; margin-top: 34px; }
-.moment-bar i { display: block; height: 100%; background: var(--pink); animation: drain linear both; transform-origin: left; }
-@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 /* ---------- false call ---------- */
 .false-call { position: absolute; left: 50%; top: 120px; z-index: 70; transform: translateX(-50%) rotate(-2deg); display: flex; align-items: center; gap: 30px; background: var(--ink); color: #fff; border: 8px solid var(--gold); box-shadow: 16px 16px 0 rgba(0, 0, 0, .5); padding: 20px 40px; animation: shake .5s 3, pop .3s both; white-space: nowrap; }

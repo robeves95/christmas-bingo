@@ -11,7 +11,7 @@ import { PHASES } from '../shared/types.ts';
 import { Auth } from './auth.ts';
 import {
   adminPlayers, advance, autoStep, award, claimBingo, cleanName, cleanRounds, currentRound, draw, emptyClip, meView,
-  nextCallAt, playerName, prizeAmounts, publicState, resolve, RuleError, setMoment, sortedRounds, type DB,
+  nextCallAt, playerName, prizeAmounts, publicState, resolve, RuleError, sortedRounds, type DB,
 } from './engine.ts';
 import {
   avatarStatus, checkKey, clipStatus, draftCall, draftFalseCall, draftFinale, draftRoundIntro, draftWelcome, listVoices,
@@ -159,8 +159,7 @@ export async function createApp(opts: AppOptions) {
 
   // A song's title appears on the TV once its clip has played: push that moment out.
   let revealTimer: ReturnType<typeof setTimeout> | null = null;
-  function afterCall(what: 'call' | 'moment') {
-    if (what !== 'call') return;
+  function afterCall() {
     stopHost();
     const r = currentRound(db);
     if (revealTimer) clearTimeout(revealTimer);
@@ -177,8 +176,7 @@ export async function createApp(opts: AppOptions) {
     const due = nextCallAt(db, r);
     if (due === null || now() < due) return;
     mutate(async () => {
-      const what = autoStep(db, now(), rng);
-      if (what) { await saveGame(); afterCall(what); }
+      if (autoStep(db, now())) { await saveGame(); afterCall(); }
     }).catch((e) => console.error('auto call', e));
   }, 250);
   ticker.unref();
@@ -424,13 +422,13 @@ export async function createApp(opts: AppOptions) {
       const was = db.meta.phase;
       const drawn = currentRound(db)?.drawn;
       advance(db, now(), rng, phaseArg(req.body?.expect));
-      if (was === 'playing') afterCall(currentRound(db)?.drawn !== drawn ? 'call' : 'moment');
+      if (was === 'playing' && currentRound(db)?.drawn !== drawn) afterCall();
     });
     res.json({ phase: db.meta.phase });
   }));
 
   api.post('/control/draw', wrap(async (_req, res) => {
-    await step(() => afterCall(draw(db, now(), rng)));
+    await step(() => { draw(db, now()); afterCall(); });
     res.json({ ok: true });
   }));
 
@@ -456,21 +454,13 @@ export async function createApp(opts: AppOptions) {
     res.json({ phase: db.meta.phase });
   }));
 
-  api.post('/control/moment', wrap(async (req, res) => {
-    await mutate(async () => {
-      setMoment(db, now(), req.body?.stop === true ? null : String(req.body?.key ?? ''), rng);
-      await store.saveMeta(db.meta);
-    });
-    res.json({ ok: true });
-  }));
-
   api.post('/control/undo', wrap(async (_req, res) => {
     await mutate(async () => {
       const last = history.pop();
       if (!last) throw new RuleError('Nothing to undo.');
       const saved = JSON.parse(last) as Pick<DB, 'meta' | 'rounds'>;
       // Tickets sold since stay sold; only the position of the night goes back.
-      db.meta = { ...saved.meta, nextTicketNo: db.meta.nextTicketNo, auto: false, moment: null, flash: null };
+      db.meta = { ...saved.meta, nextTicketNo: db.meta.nextTicketNo, auto: false, flash: null };
       db.rounds = saved.rounds;
       setCue([]);
       await Promise.all([store.saveMeta(db.meta), ...db.rounds.map((r) => store.saveRound(r))]);
@@ -728,7 +718,6 @@ export async function createApp(opts: AppOptions) {
         if (u && !/^https?:\/\/[^\s/]+$/i.test(u)) throw new RuleError('The address should look like https://bingo.example.com', 400);
         c.publicUrl = u;
       }
-      if (typeof b.moments === 'boolean') c.moments = b.moments;
       if (typeof b.speakCalls === 'boolean') c.speakCalls = b.speakCalls;
       await store.saveConfig(c);
     });
@@ -837,9 +826,9 @@ export async function createApp(opts: AppOptions) {
       lockedUntil.clear();
       history.length = 0;
       for (const r of db.rounds as Round[]) {
-        Object.assign(r, { status: 'pending', sequence: [], drawn: 0, callAt: null, stage: 0, cards: {}, claim: null, wins: [], momentAt: [] });
+        Object.assign(r, { status: 'pending', sequence: [], drawn: 0, callAt: null, stage: 0, cards: {}, claim: null, wins: [] });
       }
-      db.meta = { phase: 'lobby', currentRoundId: null, startedAt: null, nextTicketNo: 1, auto: true, resumeAt: null, moment: null, flash: null };
+      db.meta = { phase: 'lobby', currentRoundId: null, startedAt: null, nextTicketNo: 1, auto: true, resumeAt: null, flash: null };
       cue = null;
       await Promise.all([store.deleteAllTickets(), store.deleteAllMarks()]);
       await Promise.all([store.saveMeta(db.meta), ...db.rounds.map((r) => store.saveRound(r))]);

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { MOMENTS } from '../../../shared/fun.ts';
 import { PRIZE_LABEL, type AdminPlayer, type Overview, type Phase } from '../../../shared/types.ts';
 import { api } from '../shared/api.ts';
 import { money } from '../shared/money.ts';
@@ -107,17 +106,6 @@ export function Live({ ov, refresh, go }: { ov: Overview; refresh: () => Promise
               {s.auto ? '⏸ Pause calling' : '▶ Call automatically'}
             </button>
           )}
-          {(phase === 'playing' || phase === 'intro' || phase === 'roundEnd') && (
-            <select className="moment-pick" value="" disabled={busy} onChange={(e) => {
-              if (e.target.value === 'stop') run('/control/moment', { stop: true });
-              else if (e.target.value) run('/control/moment', { key: e.target.value });
-            }}>
-              <option value="">🎉 Bongo moment…</option>
-              <option value="random">🎲 Surprise me</option>
-              {MOMENTS.map((m) => <option key={m.key} value={m.key}>{m.emoji} {m.title}</option>)}
-              {s.moment && <option value="stop">✕ Clear it from the TV</option>}
-            </select>
-          )}
           {s.host.enabled && phase !== 'playing' && (
             <span className="host-controls">
               <button className="btn btn-ghost" disabled={busy} onClick={() => run('/control/announce', { action: 'replay' })}>🔊 Host: say it again</button>
@@ -130,7 +118,6 @@ export function Live({ ov, refresh, go }: { ov: Overview; refresh: () => Promise
           }}>↩ Undo</button>
         </div>
 
-        {s.moment && <div className="settle-note">On the TV now: {s.moment.emoji} {s.moment.title} Calling waits until it clears.</div>}
         {round && phase === 'playing' && (round.close.one > 0 || round.close.two > 0) && (
           <div className="sweat">😰 {round.close.one} player{round.close.one === 1 ? '' : 's'} need one more · {round.close.two} need two</div>
         )}

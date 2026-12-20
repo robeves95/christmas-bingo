@@ -1,6 +1,6 @@
 // Pure Bongo Bingo logic: dealing cards, calling, checking claims, splitting the pot. No I/O here.
 import { CLASSIC_BALLS, dealCard, SHAPE, shuffle, SPEED_BALLS, toGo, type Rng } from '../shared/cards.ts';
-import { BOOBY_PRIZES, CALLS, FORFEITS, MOMENT_SECONDS, MOMENTS } from '../shared/fun.ts';
+import { BOOBY_PRIZES, CALLS, FORFEITS } from '../shared/fun.ts';
 import { defaultSongs, PLAYLISTS } from '../shared/songs.ts';
 import type {
   AdminPlayer, CallView, Clip, Config, HostSettings, Me, Meta, Phase, Prize, PrizeKind, PrizeView, PublicRound,
@@ -45,7 +45,6 @@ export const DEFAULT_CONFIG: Config = {
   roundTo: 100,
   clipSec: 20,
   publicUrl: '',
-  moments: true,
   speakCalls: true,
 };
 
@@ -53,7 +52,7 @@ const prize = (kind: PrizeKind, share: number, bonus = ''): Prize => ({ kind, sh
 function blankRound(id: string, order: number, name: string, type: RoundType, list: string, prizes: Prize[], pace: number): Round {
   return {
     id, order, name, type, list, prizes, pace, status: 'pending',
-    sequence: [], drawn: 0, callAt: null, stage: 0, cards: {}, claim: null, wins: [], momentAt: [],
+    sequence: [], drawn: 0, callAt: null, stage: 0, cards: {}, claim: null, wins: [],
   };
 }
 /** The night as it ships: two music rounds, a classic round and a quick finale. Shares add up to 100. */
@@ -69,7 +68,7 @@ export function defaultRounds(): Round[] {
 export function emptyDB(): DB {
   return {
     config: { ...DEFAULT_CONFIG },
-    meta: { phase: 'lobby', currentRoundId: null, startedAt: null, nextTicketNo: 1, auto: true, resumeAt: null, moment: null, flash: null },
+    meta: { phase: 'lobby', currentRoundId: null, startedAt: null, nextTicketNo: 1, auto: true, resumeAt: null, flash: null },
     rounds: defaultRounds(),
     tickets: [],
     songs: defaultSongs(),
@@ -169,15 +168,9 @@ function startRound(db: DB, r: Round, now: number, rng: Rng) {
   r.wins = [];
   r.cards = {};
   for (const t of liveTickets(db)) r.cards[t.id] = dealCard(r.type, pool, rng);
-  // Bongo moments land early enough that the round is still running when they come up.
-  const [lo, hi, count] = r.type === 'classic' ? [6, 40, 2] : r.type === 'music' ? [4, 16, 2] : [4, 10, 1];
-  const at = new Set<number>();
-  while (db.config.moments && at.size < count) at.add(lo + Math.floor(rng() * (hi - lo + 1)));
-  r.momentAt = [...at].sort((a, b) => a - b);
   r.status = 'active';
   db.marks[r.id] = {};
   db.meta.currentRoundId = r.id;
-  db.meta.moment = null;
   db.meta.flash = null;
   db.meta.resumeAt = null;
   void now;
@@ -192,36 +185,20 @@ export function callGapMs(db: DB, r: Round): number {
 export function nextCallAt(db: DB, r: Round): number | null {
   if (db.meta.phase !== 'playing' || !db.meta.auto || r.drawn >= r.sequence.length) return null;
   const afterCall = r.callAt ? r.callAt + callGapMs(db, r) : 0;
-  return Math.max(afterCall, db.meta.resumeAt ?? 0, db.meta.moment?.until ?? 0);
+  return Math.max(afterCall, db.meta.resumeAt ?? 0);
 }
 
 let seq = 0;
 const nextId = (now: number) => (seq = Math.max(seq + 1, now));
 
-/** Calls the next song or number, or fires the Bongo moment that is due first. */
-export function draw(db: DB, now: number, rng: Rng = Math.random): 'call' | 'moment' {
+/** Calls the next song or number. */
+export function draw(db: DB, now: number): void {
   const r = currentRound(db);
   if (db.meta.phase !== 'playing' || !r) throw new RuleError('No round is being played.');
   if (r.drawn >= r.sequence.length) throw new RuleError('Everything has been called. Somebody has a full house: check the players list.');
-  const due = r.momentAt.indexOf(r.drawn + 1);
-  if (due >= 0 && db.config.moments) {
-    r.momentAt.splice(due, 1);
-    const m = MOMENTS[Math.floor(rng() * MOMENTS.length)];
-    db.meta.moment = { id: nextId(now), key: m.key, until: now + MOMENT_SECONDS * 1000 };
-    return 'moment';
-  }
-  db.meta.moment = null;
   db.meta.resumeAt = null;
   r.drawn++;
   r.callAt = now;
-  return 'call';
-}
-
-/** Shows a Bongo moment now (admin's button), or clears the one on screen. */
-export function setMoment(db: DB, now: number, key: string | null, rng: Rng = Math.random) {
-  if (key === null) { db.meta.moment = null; return; }
-  const m = MOMENTS.find((x) => x.key === key) ?? MOMENTS[Math.floor(rng() * MOMENTS.length)];
-  db.meta.moment = { id: nextId(now), key: m.key, until: now + MOMENT_SECONDS * 1000 };
 }
 
 /** The big button. In the lobby it closes ticket sales and deals the first round. */
@@ -248,7 +225,7 @@ export function advance(db: DB, now: number, rng: Rng = Math.random, expect?: Ph
       meta.resumeAt = now + 3000;
       return;
     case 'playing':
-      draw(db, now, rng);
+      draw(db, now);
       return;
     case 'bingo':
       resolve(db, now);
@@ -266,13 +243,14 @@ export function advance(db: DB, now: number, rng: Rng = Math.random, expect?: Ph
   void r;
 }
 
-/** Automatic calling. Returns what happened, or null when there was nothing to do. */
-export function autoStep(db: DB, now: number, rng: Rng = Math.random): 'call' | 'moment' | null {
+/** Automatic calling. Returns true when it made a call.  */
+export function autoStep(db: DB, now: number): boolean {
   const r = currentRound(db);
-  if (db.meta.phase !== 'playing' || !r) return null;
+  if (db.meta.phase !== 'playing' || !r) return false;
   const due = nextCallAt(db, r);
-  if (due === null || now < due) return null;
-  return draw(db, now, rng);
+  if (due === null || now < due) return false;
+  draw(db, now);
+  return true;
 }
 
 export type ClaimResult = { ok: true; first: boolean } | { ok: false; reason: string };
@@ -298,7 +276,6 @@ export function claimBingo(db: DB, ticketId: string, now: number, rng: Rng = Mat
   }
   r.claim = { kind, ticketIds: [t.id], at: now };
   db.meta.phase = 'bingo';
-  db.meta.moment = null;
   db.meta.flash = null;
   return { ok: true, first: true };
 }
@@ -410,7 +387,6 @@ export function publicState(db: DB, now: number): PublicState {
       } : null,
     };
   }
-  const m = meta.moment && now < meta.moment.until ? MOMENTS.find((x) => x.key === meta.moment!.key) : undefined;
   return {
     serverTime: now,
     night: { title: config.title, ticketPrice: config.ticketPrice, charityPct: config.charityPct, speakCalls: config.speakCalls },
@@ -424,7 +400,6 @@ export function publicState(db: DB, now: number): PublicState {
     pot: pot(db),
     rounds: rounds.map((x) => summary(db, x, amounts.get(x.id) ?? [])),
     round,
-    moment: m ? { id: meta.moment!.id, title: m.title, text: m.text, emoji: m.emoji, until: meta.moment!.until } : null,
     flash: meta.flash && now - meta.flash.at < 9000 ? meta.flash : null,
     host: { enabled: db.host.enabled, cue: null },
   };

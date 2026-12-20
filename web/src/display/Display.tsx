@@ -4,7 +4,7 @@ import { PRIZE_LABEL } from '../../../shared/types.ts';
 import { Ball, Logo } from '../shared/Logo.tsx';
 import { useLiveState, useServerNow } from '../shared/live.ts';
 import { money } from '../shared/money.ts';
-import { playBuzzer, playFanfare, playPop, playRave, unlockSound } from '../shared/sound.ts';
+import { playBuzzer, playFanfare, playPop, unlockSound } from '../shared/sound.ts';
 import { Confetti } from './Confetti.tsx';
 import { Snow } from './Snow.tsx';
 
@@ -37,7 +37,7 @@ export function Display() {
     setStarted(true);
     document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
-  const party = state?.phase === 'bingo' || !!state?.moment;
+  const party = state?.phase === 'bingo';
 
   return (
     <div className={`tv ${started ? 'tv-live' : ''}`} onClick={started ? undefined : start} onKeyDown={started ? undefined : start} tabIndex={0}>
@@ -197,30 +197,16 @@ function HostVoice({ state, started, offset }: { state: PublicState; started: bo
   );
 }
 
-/** Bongo moments and false calls sit over whatever is on screen. */
+/** False calls sit over whatever is on screen. */
 function Overlays({ state, started, offset }: { state: PublicState; started: boolean; offset: Offset }) {
   const now = useServerNow(offset, 200);
-  const moment = state.moment && now < state.moment.until ? state.moment : null;
   const flash = state.flash && now - state.flash.at < 8000 ? state.flash : null;
 
-  useEffect(() => {
-    if (!moment || !started) return;
-    return playRave(Math.max(1, (moment.until - (Date.now() + offset.current)) / 1000));
-  }, [moment?.id, started]);
   useEffect(() => { if (flash && started) playBuzzer(); }, [flash?.id, started]);
   useEffect(() => { if (state.phase === 'bingo' && started) playFanfare(); }, [state.phase === 'bingo' ? state.round?.claim?.kind : null, started]);
 
   return (
     <>
-      {moment && (
-        <div className="moment" key={moment.id}>
-          <div className="moment-tag">Bongo moment</div>
-          <div className="moment-emoji">{moment.emoji}</div>
-          <h1>{moment.title}</h1>
-          <p>{moment.text}</p>
-          <div className="moment-bar"><i style={{ animationDuration: `${Math.max(1, (moment.until - now) / 1000)}s` }} /></div>
-        </div>
-      )}
       {flash && (
         <div className="false-call" key={flash.id}>
           <div className="false-siren">🚨</div>
