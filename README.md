@@ -45,7 +45,8 @@ Rounds, names, prize shares and silly bonus prizes can all be changed in **Admin
 5. **Host tab (optional):** the ElevenLabs Virtual Host. Paste the API key, choose the voice, press
    *Make all audio*. He welcomes the room, introduces each round, calls all 90 numbers and shames false calls.
    Upload his photo and add lip-synced videos to any announcement to put him on screen. Tick
-   *Announce winners by name* for live winner shout-outs. Without a host the TV's built-in voice reads the numbers.
+   *Announce winners by name* for winner shout-outs: the "Winners" lines end just before the name, and a short
+   clip of each player's name is made as the first round starts, so a win is announced at once. Without a host the TV's built-in voice reads the numbers.
 6. **Rehearse**, then **Settings → Start a new night** to clear the test tickets.
 
 ## Running it

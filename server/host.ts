@@ -2,7 +2,7 @@
 import { SHAPE } from '../shared/cards.ts';
 import { CALLS } from '../shared/fun.ts';
 import { PLAYLISTS } from '../shared/songs.ts';
-import type { Clip, ClipStatus, Config, HostSettings, PrizeKind, Round } from '../shared/types.ts';
+import type { Clip, ClipStatus, Config, HostSettings, PrizeKind, Round, WinKind } from '../shared/types.ts';
 import { formatMoney } from '../shared/types.ts';
 import { RuleError } from './engine.ts';
 
@@ -107,7 +107,19 @@ export function draftCall(n: number): string {
   return c ? `${c.name}. ${n < 10 ? 'Number ' : ''}${n}.` : `Number ${n}.`;
 }
 
-/** What the host says when someone wins, made on the spot. */
+/** The winner lines stop just before the name: the player's own name clip is played straight after. */
+export function draftWinner(kind: WinKind): string {
+  switch (kind) {
+    case 'line': return '[excited] Bingo! We have a line! [building] A big round of applause for...';
+    case 'twoLines': return '[excited] Bingo! Two lines! [building] Make some noise for...';
+    case 'house': return '[excited] Bingo! Full house! [building] Everybody on your feet for...';
+    case 'tie': return "[excited] Bingo! And more than one of you! [mischievously] You know what that means. Dance off! Come to the front...";
+  }
+}
+/** What is spoken for one player's name clip. */
+export const nameText = (name: string) => `[excited] ${name}!`;
+
+/** What the host says when someone wins, made on the spot (used when the ready-made clips are missing). */
 export function winnerLine(names: string[], kind: PrizeKind, amountEach: number, bonus: string): string {
   const who = list(names);
   const what = kind === 'house' ? 'a full house' : kind === 'twoLines' ? 'two lines' : 'a line';

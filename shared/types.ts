@@ -81,6 +81,8 @@ export interface Ticket {
   createdAt: number;
   voided: boolean;
   clientId: string | null;
+  /** The host saying this player's name, made once ticket sales close. Stale when the name or voice changes. */
+  nameAudio?: { path: string; name: string; voiceId: string; modelId: string } | null;
 }
 
 export interface Flash { id: number; name: string; forfeit: string; at: number }
@@ -122,20 +124,26 @@ export interface HostSettings {
   voiceId: string | null;
   voiceName: string | null;
   modelId: string;
-  /** Speak winners' names as they win (made on the spot, so it needs the API key on the night). */
+  /** Speak winners' names as they win (needs the API key on the night: name clips are made as the first round starts). */
   live: boolean;
   welcome: Clip;
   finale: Clip;
   falseCall: Clip;
   /** Number calls, by number ("1".."90"). */
   calls: Record<string, Clip>;
+  /** "We have a winner..." lines that stop just before the name; the player's name clip follows. */
+  winners?: Partial<Record<WinKind, Clip>>;
   /** Object path of the host's picture (the source image for avatar videos). */
   avatarImage?: string | null;
 }
 
+/** Which winner line to say: by prize, or "tie" when several players call together. */
+export type WinKind = PrizeKind | 'tie';
+export const WIN_KINDS: WinKind[] = ['line', 'twoLines', 'house', 'tie'];
+
 export type ClipStatus = 'empty' | 'missing' | 'stale' | 'ready';
 export interface HostItem {
-  target: string; // "welcome" | "finale" | "false" | "<roundId>:intro" | "call:<n>"
+  target: string; // "welcome" | "finale" | "false" | "<roundId>:intro" | "win:<kind>" | "call:<n>"
   group: string;
   label: string;
   text: string;
@@ -153,6 +161,8 @@ export interface HostView {
   modelId: string;
   models: { id: string; name: string }[];
   avatarImageUrl: string | null;
+  /** Players' name clips: how many of the named players have one, and whether more are being made. */
+  names: { ready: number; total: number; busy: boolean; error: string | null };
   items: HostItem[];
 }
 export interface HostVoice {
