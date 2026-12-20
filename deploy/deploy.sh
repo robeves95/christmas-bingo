@@ -22,6 +22,16 @@ BUILD_SA="${SA_NAME}-build@${PROJECT}.iam.gserviceaccount.com"
 cd "$(dirname "$0")/.."
 
 g() { gcloud --project "$PROJECT" --quiet "$@"; }
+# A brand-new service account takes a few seconds to be known everywhere, so the first
+# attempt to give it a role can fail with "does not exist". Try again for up to a minute.
+retry() {
+  local n
+  for n in 1 2 3 4 5 6; do
+    "$@" 2>/dev/null && return 0
+    sleep 10
+  done
+  "$@"
+}
 
 if [ -z "${DEPLOY_ONLY:-}" ]; then
 echo "==> Enabling APIs"
@@ -35,15 +45,15 @@ g firestore databases describe --database='(default)' >/dev/null 2>&1 || \
 echo "==> Runtime service account"
 g iam service-accounts describe "$SA" >/dev/null 2>&1 || \
   g iam service-accounts create "$SA_NAME" --display-name="Bongo Bingo (Cloud Run)"
-g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/datastore.user --condition=None >/dev/null
+retry g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/datastore.user --condition=None >/dev/null
 # Lets the service sign playback URLs for the songs and host clips.
-g iam service-accounts add-iam-policy-binding "$SA" --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
+retry g iam service-accounts add-iam-policy-binding "$SA" --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 
 echo "==> Build service account (Cloud Build)"
 g iam service-accounts describe "$BUILD_SA" >/dev/null 2>&1 || \
   g iam service-accounts create "${SA_NAME}-build" --display-name="Bongo Bingo (Cloud Build)"
 for role in roles/run.builder roles/logging.logWriter; do
-  g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$BUILD_SA" --role="$role" --condition=None >/dev/null
+  retry g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$BUILD_SA" --role="$role" --condition=None >/dev/null
 done
 for acct in "$BUILD_SA" "$SA"; do
   g iam service-accounts add-iam-policy-binding "$acct" --member="user:$(gcloud config get-value account 2>/dev/null)" --role=roles/iam.serviceAccountUser >/dev/null 2>&1 || true
