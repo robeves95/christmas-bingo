@@ -54,6 +54,12 @@ function Setup({ view, setView }: { view: HostView; setView: (v: HostView) => vo
     catch (e) { toast((e as Error).message); }
   };
   useEffect(() => { if (view.hasKey) loadVoices(); }, [view.hasKey]);
+  // While name clips are being made, keep the count up to date.
+  useEffect(() => {
+    if (!view.names.busy) return;
+    const t = setTimeout(async () => { try { setView(await api<HostView>('GET', '/admin/host')); } catch { /* next time */ } }, 2500);
+    return () => clearTimeout(t);
+  }, [view]);
 
   const ready = view.items.filter((i) => i.status === 'ready').length;
   return (
@@ -115,7 +121,22 @@ function Setup({ view, setView }: { view: HostView; setView: (v: HostView) => vo
           <label className="check"><input type="checkbox" checked={view.live} disabled={busy || !view.hasKey || !view.voiceId}
             onChange={(e) => put({ live: e.target.checked }, e.target.checked ? 'Winners will be announced by name' : 'Winner announcements off')} />
             Announce winners by name as they win</label>
-          <p className="help small">Winners are not known in advance, so that line is made on the spot: it needs the internet and a little ElevenLabs credit on the night.</p>
+          <p className="help small">The "Winners" lines below stop just before the name. When you start the first round, a short clip of every player's name is made in this voice, so a win is announced the moment it happens. It needs the internet and a little ElevenLabs credit on the night.</p>
+          {view.live && view.hasKey && view.voiceId && (
+            <div className="row">
+              <span className="hint">{view.names.total
+                ? `Name clips: ${view.names.ready} of ${view.names.total} ready${view.names.busy ? ', making the rest…' : ''}`
+                : 'Name clips: nobody has joined yet'}</span>
+              <button className="btn" type="button" disabled={busy || view.names.busy || view.names.ready >= view.names.total}
+                onClick={async () => {
+                  setBusy(true);
+                  try { setView(await api<HostView>('POST', '/admin/host/names')); toast('Making name clips', 'ok'); }
+                  catch (e) { toast((e as Error).message); }
+                  finally { setBusy(false); }
+                }}>Make them now</button>
+            </div>
+          )}
+          {view.names.error && <p className="help small">Name clips stopped: {view.names.error}</p>}
           <p className="help small">v4 and v3 act out the [excited], [whispers] and [laughs] cues in the scripts. Older models skip them.</p>
         </div>
 

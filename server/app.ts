@@ -5,9 +5,9 @@ import path from 'node:path';
 import { CALLS } from '../shared/fun.ts';
 import { fileNameFor, PLAYLISTS, SONGS_PREFIX } from '../shared/songs.ts';
 import type {
-  AdminSong, Clip, HostItem, HostView, Overview, Phase, PlayerView, PublicState, Round, Song, Ticket,
+  AdminSong, Clip, HostItem, HostView, Overview, Phase, PlayerView, PublicState, Round, Song, Ticket, WinKind,
 } from '../shared/types.ts';
-import { PHASES } from '../shared/types.ts';
+import { PHASES, WIN_KINDS } from '../shared/types.ts';
 import { Auth } from './auth.ts';
 import {
   adminPlayers, advance, autoStep, award, claimBingo, cleanName, cleanRounds, currentRound, draw, emptyClip, meView,
@@ -15,7 +15,7 @@ import {
 } from './engine.ts';
 import {
   avatarStatus, checkKey, clipStatus, draftCall, draftFalseCall, draftFinale, draftRoundIntro, draftWelcome, listVoices,
-  MODELS, speak, winnerLine,
+  MODELS, draftWinner, nameText, speak, winnerLine,
 } from './host.ts';
 import { LocalMediaStore } from './store/file.ts';
 import type { MediaStore, Store } from './store/types.ts';
@@ -101,13 +101,65 @@ export async function createApp(opts: AppOptions) {
       default: return [];
     }
   }
-  /** The host names the winner. Made on the spot, so it arrives a few seconds into the celebration. */
+  // Name clips: the host saying each player's name, made once sales close so a win can be announced at once.
+  const nameReady = (t: Ticket) => !!t.name && !!t.nameAudio && t.nameAudio.name === t.name
+    && t.nameAudio.voiceId === db.host.voiceId && t.nameAudio.modelId === db.host.modelId;
+  const names = { busy: false, again: false, error: null as string | null };
+  function makeNames() {
+    const key = db.secrets.elevenLabsKey;
+    if (!db.host.enabled || !db.host.live || !key || !db.host.voiceId) return;
+    if (names.busy) { names.again = true; return; }
+    names.busy = true;
+    names.error = null;
+    void (async () => {
+      do {
+        names.again = false;
+        for (const id of db.tickets.filter((t) => !t.voided && t.name && !nameReady(t)).map((t) => t.id)) {
+          const t = db.tickets.find((x) => x.id === id);
+          const { voiceId, modelId } = db.host;
+          if (!t?.name || t.voided || nameReady(t) || !voiceId) continue;
+          const name = t.name;
+          const audio = await speak(key, voiceId, modelId, nameText(name));
+          const objectPath = `audio/name-${t.id}-${now()}.mp3`;
+          await media.putObject(objectPath, audio, 'audio/mpeg');
+          await mutate(async () => {
+            const cur = db.tickets.find((x) => x.id === id);
+            if (!cur) { await media.remove(objectPath).catch(() => undefined); return; }
+            const old = cur.nameAudio;
+            cur.nameAudio = { path: objectPath, name, voiceId, modelId };
+            await store.saveTicket(cur);
+            if (old) await media.remove(old.path).catch(() => undefined);
+          });
+        }
+      } while (names.again);
+    })().catch((e) => { names.error = (e as Error).message; console.error('name clips', e); })
+      .finally(() => { names.busy = false; });
+  }
+  /** Once the night has started, a new or changed name gets its clip straight away. */
+  const namesChanged = () => { if (db.meta.phase !== 'lobby') makeNames(); };
+
+  /** The host names the winner: a ready-made "we have a winner" line (with its video, if it has one), then
+   *  each winner's name clip. If any of those is missing the whole line is made on the spot instead, which
+   *  arrives a few seconds into the celebration. */
   let liveClip: string | null = null;
   function announceWinner() {
     const r = currentRound(db);
     const key = db.secrets.elevenLabsKey;
     const { voiceId, modelId } = db.host;
-    if (!r?.claim || !db.host.enabled || !db.host.live || !key || !voiceId) return;
+    if (!r?.claim || !db.host.enabled || !db.host.live) return;
+    const who = r.claim.ticketIds.map((id) => db.tickets.find((t) => t.id === id));
+    const line = db.host.winners?.[who.length > 1 ? 'tie' : r.claim.kind];
+    if (line?.audio && clipStatus(line, db.host) === 'ready' && who.length && who.every((t) => t && nameReady(t))) {
+      cue = {
+        id: ++cueSeq, at: now(),
+        parts: [
+          { audio: line.audio.path, video: avatarStatus(line) === 'ready' ? line.avatar!.path : null },
+          ...who.map((t) => ({ audio: t!.nameAudio!.path, video: null })),
+        ],
+      };
+      return;
+    }
+    if (!key || !voiceId) return;
     const claimAt = r.claim.at;
     const s = (publicState(db, now()).round?.claim)!;
     const text = winnerLine(s.winners.map((w) => w.name), s.kind, s.amountEach, s.bonus);
@@ -268,6 +320,7 @@ export async function createApp(opts: AppOptions) {
       t.joinedAt ??= now();
       await store.saveTicket(t);
     });
+    namesChanged();
     res.json(await view(t));
   }));
 
@@ -394,6 +447,7 @@ export async function createApp(opts: AppOptions) {
       if (name) t.joinedAt ??= now();
       await store.saveTicket(t);
     });
+    namesChanged();
     res.json({ ok: true });
   }));
 
@@ -408,6 +462,7 @@ export async function createApp(opts: AppOptions) {
       await saveGame();
       if (prev !== db.meta.phase) {
         setCue(clipsFor(db.meta.phase, prev));
+        if (prev === 'lobby') makeNames(); // sales have closed: everyone who will play has a name
         if (prev === 'lobby' || prev === 'roundEnd') {
           // A new round was dealt: every round's status may have changed.
           await Promise.all(db.rounds.map((r) => store.saveRound(r)));
@@ -477,6 +532,7 @@ export async function createApp(opts: AppOptions) {
   }));
 
   // Virtual Host setup ---------------------------------------------------------------------------
+  const WIN_LABEL: Record<WinKind, string> = { line: 'One line', twoLines: 'Two lines', house: 'Full house', tie: 'Several winners (dance-off)' };
   type Target = { clip: Clip; save: () => Promise<void>; draft: () => string; group: string; label: string };
   function targets(): [string, Target][] {
     const out: [string, Target][] = [];
@@ -492,6 +548,10 @@ export async function createApp(opts: AppOptions) {
     }
     out.push(['finale', { clip: db.host.finale, save: saveHost, draft: () => draftFinale(db.config), group: 'The night', label: 'Goodnight (after the last round)' }]);
     out.push(['false', { clip: db.host.falseCall, save: saveHost, draft: draftFalseCall, group: 'The night', label: 'False call' }]);
+    const wins = (db.host.winners ??= {});
+    for (const k of WIN_KINDS) {
+      out.push([`win:${k}`, { clip: (wins[k] ??= emptyClip()), save: saveHost, draft: () => draftWinner(k), group: 'Winners', label: WIN_LABEL[k] }]);
+    }
     for (let n = 1; n <= 90; n++) {
       const clip = (db.host.calls[String(n)] ??= emptyClip());
       out.push([`call:${n}`, { clip, save: saveHost, draft: () => draftCall(n), group: 'Number calls', label: `Number ${n}` }]);
@@ -518,6 +578,10 @@ export async function createApp(opts: AppOptions) {
       hasKey: !!db.secrets.elevenLabsKey, enabled: h.enabled, live: h.live, voiceId: h.voiceId, voiceName: h.voiceName,
       modelId: h.modelId, models: MODELS,
       avatarImageUrl: await sign(h.avatarImage),
+      names: (() => {
+        const named = db.tickets.filter((t) => !t.voided && t.name);
+        return { ready: named.filter(nameReady).length, total: named.length, busy: names.busy, error: names.error };
+      })(),
       items: await Promise.all(targets().map(([k, t]) => hostItem(k, t))),
     };
   }
@@ -568,6 +632,16 @@ export async function createApp(opts: AppOptions) {
       if (typeof b.modelId === 'string' && MODELS.some((m) => m.id === b.modelId)) h.modelId = b.modelId;
       await store.saveHost(h);
     });
+    namesChanged();
+    res.json(await hostView());
+  }));
+
+  /** Make (or remake) the players' name clips now, without waiting for the first round. */
+  api.post('/admin/host/names', wrap(async (_req, res) => {
+    needKey();
+    if (!db.host.voiceId) throw new RuleError('Choose a voice first.', 400);
+    if (!db.host.enabled || !db.host.live) throw new RuleError('Turn on the Virtual Host and "Announce winners by name" first.', 400);
+    makeNames();
     res.json(await hostView());
   }));
 
@@ -819,6 +893,8 @@ export async function createApp(opts: AppOptions) {
   api.post('/admin/reset', wrap(async (req, res) => {
     if (req.body?.confirm !== 'RESET') throw new RuleError('Type RESET to confirm.', 400);
     await mutate(async () => {
+      const clips = db.tickets.flatMap((t) => (t.nameAudio ? [t.nameAudio.path] : []));
+      void Promise.all(clips.map((p) => media.remove(p).catch(() => undefined)));
       db.tickets = [];
       db.marks = {};
       byCode.clear();
