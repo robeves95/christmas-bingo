@@ -23,16 +23,34 @@ export interface TicketInfo {
 export type PrinterMode = 'off' | 'usb' | 'serial' | 'browser';
 export interface PrinterSettings {
   mode: PrinterMode;
-  dots: number; // printable width in dots: 576 for 80 mm, 384 for 58 mm
+  dots: number; // printable width in dots: 576 for 80 mm at 203 dpi, 512 for 80 mm at 180 dpi, 384 for 58 mm
+  size: number; // ticket size: 1 is the standard ticket
   baud: number; // serial only
 }
 
+/** Printable widths. Epson TM-T70 / TM-T88 heads are 180 dpi, so their 80 mm paper is 512 dots, not 576. */
+export const WIDTHS = [
+  { dots: 576, label: '80 mm paper' },
+  { dots: 512, label: '80 mm paper (Epson TM-T70 / T88)' },
+  { dots: 384, label: '58 mm paper' },
+];
+export const SIZES = [
+  { size: 0.85, label: 'Small ticket' },
+  { size: 1, label: 'Standard ticket' },
+  { size: 1.2, label: 'Large ticket' },
+];
+/** The width a printer needs, when its USB name tells us (null if it does not). */
+export function dotsFor(printerName: string): number | null {
+  return /TM-?T(70|88)/i.test(printerName) ? 512 : null;
+}
+
 const SETTINGS_KEY = 'bb.printer';
+const DEFAULTS: PrinterSettings = { mode: 'off', dots: 576, size: 1, baud: 9600 };
 export function loadSettings(): PrinterSettings {
   try {
-    return { mode: 'off', dots: 576, baud: 9600, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
   } catch {
-    return { mode: 'off', dots: 576, baud: 9600 };
+    return { ...DEFAULTS };
   }
 }
 export function saveSettings(s: PrinterSettings) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
@@ -82,8 +100,10 @@ export function drawQr(ctx: CanvasRenderingContext2D, text: string, cx: number, 
 }
 
 /** Draws one ticket. Returns a black-and-white canvas `dots` wide. */
-export async function drawTicket(t: TicketInfo, dots: number): Promise<HTMLCanvasElement> {
-  const k = dots / 384; // the layout is designed at 58 mm (384 dots) and scaled up
+export async function drawTicket(t: TicketInfo, dots: number, size = 1): Promise<HTMLCanvasElement> {
+  // The layout is 384 units wide. A standard ticket is the same physical size on any 80 mm paper
+  // (512-dot heads are 180 dpi, so they need fewer dots per mm), and never wider than the paper.
+  const k = Math.min(dots / 384, (dots === 512 ? 180 / 203 : 1) * 1.25 * size);
   const font = '"Bricolage Grotesque", Arial, sans-serif';
   await Promise.all([
     document.fonts.load(`800 40px "Bricolage Grotesque"`),
@@ -164,30 +184,35 @@ export async function drawTicket(t: TicketInfo, dots: number): Promise<HTMLCanva
 }
 
 // ---- ESC/POS -----------------------------------------------------------------------------------
-export function escpos(canvas: HTMLCanvasElement): Uint8Array {
+/**
+ * The ticket as an ESC/POS raster image plus a cut. With `gentle` the image goes in small bands and
+ * is followed by a feed, for serial / Bluetooth printers with small buffers and often no cutter.
+ * Otherwise it is one image, which a USB printer prints in a single pass without pausing for data.
+ */
+export function escpos(canvas: HTMLCanvasElement, gentle = false): Uint8Array {
   const w = canvas.width;
   const h = canvas.height;
   const bytesPerRow = Math.ceil(w / 8);
   const data = canvas.getContext('2d')!.getImageData(0, 0, w, h).data;
-  const parts: number[] = [0x1b, 0x40, 0x1b, 0x61, 0x01]; // ESC @ (reset), ESC a 1 (centre)
-  const BAND = 128; // send the image in bands: some printers have small buffers
-  for (let top = 0; top < h; top += BAND) {
-    const rows = Math.min(BAND, h - top);
-    parts.push(0x1d, 0x76, 0x30, 0x00, bytesPerRow & 0xff, bytesPerRow >> 8, rows & 0xff, rows >> 8); // GS v 0
+  const band = gentle ? 128 : 2048;
+  const bands = Math.ceil(h / band);
+  const out = new Uint8Array(5 + bands * 8 + bytesPerRow * h + 7);
+  let n = 0;
+  const put = (...b: number[]) => { out.set(b, n); n += b.length; };
+  put(0x1b, 0x40, 0x1b, 0x61, 0x01); // ESC @ (reset), ESC a 1 (centre)
+  for (let top = 0; top < h; top += band) {
+    const rows = Math.min(band, h - top);
+    put(0x1d, 0x76, 0x30, 0x00, bytesPerRow & 0xff, bytesPerRow >> 8, rows & 0xff, rows >> 8); // GS v 0
     for (let y = top; y < top + rows; y++) {
-      for (let bx = 0; bx < bytesPerRow; bx++) {
-        let b = 0;
-        for (let bit = 0; bit < 8; bit++) {
-          const x = bx * 8 + bit;
-          if (x < w && data[(y * w + x) * 4] === 0) b |= 0x80 >> bit;
-        }
-        parts.push(b);
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4] === 0) out[n + (x >> 3)] |= 0x80 >> (x & 7);
       }
+      n += bytesPerRow;
     }
   }
-  parts.push(0x1b, 0x64, 0x04); // ESC d 4: feed past the cutter
-  parts.push(0x1d, 0x56, 0x42, 0x00); // GS V 66 0: cut
-  return Uint8Array.from(parts);
+  if (gentle) put(0x1b, 0x64, 0x04); // ESC d 4: feed, in case there is no cutter
+  put(0x1d, 0x56, 0x42, 0x00); // GS V 66 0: feed to the cutter and cut
+  return out.subarray(0, n);
 }
 
 // ---- transports --------------------------------------------------------------------------------
@@ -197,8 +222,8 @@ interface UsbInterface { interfaceNumber: number; alternate: { interfaceClass: n
 interface UsbDevice {
   productName?: string; manufacturerName?: string; opened: boolean;
   configuration: { interfaces: UsbInterface[] } | null;
-  open(): Promise<void>; selectConfiguration(n: number): Promise<void>; claimInterface(n: number): Promise<void>;
-  transferOut(ep: number, data: BufferSource): Promise<unknown>;
+  open(): Promise<void>; close(): Promise<void>; selectConfiguration(n: number): Promise<void>; claimInterface(n: number): Promise<void>;
+  transferOut(ep: number, data: Uint8Array): Promise<unknown>;
 }
 interface SerialPortLike {
   readable: unknown; writable: WritableStream<Uint8Array> | null;
@@ -223,7 +248,18 @@ async function openUsb(dev: UsbDevice) {
     i.alternate.endpoints.some((e) => e.direction === 'out' && e.type === 'bulk'));
   const ep = pick?.alternate.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk');
   if (!pick || !ep) throw new Error('This USB device does not look like a receipt printer.');
-  await dev.claimInterface(pick.interfaceNumber);
+  try {
+    await dev.claimInterface(pick.interfaceNumber);
+  } catch {
+    // A stale hold from this page (a reload, or a dropped cable) clears by closing and opening again.
+    try {
+      await dev.close();
+      await dev.open();
+      await dev.claimInterface(pick.interfaceNumber);
+    } catch {
+      throw new Error('The printer is being used by something else. Close any other tab or app that prints to it (for example Race Night), then press Connect printer again.');
+    }
+  }
   usb = { dev, ep: ep.endpointNumber };
   return dev.productName || dev.manufacturerName || 'USB printer';
 }
@@ -273,7 +309,7 @@ async function send(bytes: Uint8Array, s: PrinterSettings) {
   if (s.mode === 'usb') {
     if (!usb) throw new Error('Printer not connected.');
     try {
-      for (let i = 0; i < bytes.length; i += 16384) await usb.dev.transferOut(usb.ep, bytes.slice(i, i + 16384));
+      await usb.dev.transferOut(usb.ep, bytes);
     } catch (e) { usb = null; throw e; }
   } else if (s.mode === 'serial') {
     if (!serial?.writable) throw new Error('Printer not connected.');
@@ -318,9 +354,9 @@ let queue: Promise<unknown> = Promise.resolve();
 export function printTickets(tickets: TicketInfo[], s: PrinterSettings): Promise<void> {
   const job = queue.then(async () => {
     if (s.mode === 'off' || !tickets.length) return;
-    const canvases = await Promise.all(tickets.map((t) => drawTicket(t, s.dots)));
+    const canvases = await Promise.all(tickets.map((t) => drawTicket(t, s.dots, s.size)));
     if (s.mode === 'browser') return browserPrint(canvases, s);
-    for (const c of canvases) await send(escpos(c), s);
+    for (const c of canvases) await send(escpos(c, s.mode === 'serial'), s);
   });
   queue = job.catch(() => undefined);
   return job;

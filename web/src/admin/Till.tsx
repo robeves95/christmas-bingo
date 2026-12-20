@@ -3,7 +3,7 @@ import type { Overview, Ticket } from '../../../shared/types.ts';
 import { ApiError, api } from '../shared/api.ts';
 import { money } from '../shared/money.ts';
 import {
-  connect, drawQr, isReady, loadSettings, printTickets, reconnect, saveSettings, supports,
+  connect, dotsFor, drawQr, isReady, loadSettings, printTickets, reconnect, saveSettings, SIZES, supports, WIDTHS,
   type PrinterMode, type PrinterSettings, type TicketInfo,
 } from './printer.ts';
 import { toast } from './toast.tsx';
@@ -56,7 +56,13 @@ export function Till({ ov, refresh }: { ov: Overview; refresh: () => Promise<voi
   const live = useRef({ open, printer });
   live.current = { open, printer };
 
-  useEffect(() => { reconnect(printer).then(setPrinterName); }, [printer.mode]);
+  /** Notes the connected printer and, when its name says which width it needs, switches to that width. */
+  const connected = (name: string | null) => {
+    setPrinterName(name);
+    const dots = name && dotsFor(name);
+    if (dots) setPrinter((p) => { if (p.dots !== 576) return p; const s = { ...p, dots }; saveSettings(s); return s; });
+  };
+  useEffect(() => { reconnect(printer).then(connected); }, [printer.mode]);
 
   const info = useCallback((t: { no: number; code: string; createdAt: number }, base = ov.joinBase, price = ov.config.ticketPrice): TicketInfo => ({
     ticketNo: t.no, code: t.code, url: `${base}/t/${t.code}`, price, title: ov.config.title, createdAt: t.createdAt,
@@ -129,7 +135,7 @@ export function Till({ ov, refresh }: { ov: Overview; refresh: () => Promise<voi
     if (forget) setPrinterName(null);
   };
   const pick = async () => {
-    try { setPrinterName(await connect(printer)); toast('Printer connected', 'ok'); }
+    try { connected(await connect(printer)); toast('Printer connected', 'ok'); }
     catch (e) { if ((e as Error).name !== 'NotFoundError') toast((e as Error).message); }
   };
   const voidTicket = async (id: string, no: number) => {
@@ -154,8 +160,10 @@ export function Till({ ov, refresh }: { ov: Overview; refresh: () => Promise<voi
           <option value="browser">Print dialog (any printer)</option>
         </select>
         <select value={printer.dots} onChange={(e) => change({ dots: Number(e.target.value) })}>
-          <option value={576}>80 mm paper</option>
-          <option value={384}>58 mm paper</option>
+          {WIDTHS.map((w) => <option key={w.dots} value={w.dots}>{w.label}</option>)}
+        </select>
+        <select value={printer.size} onChange={(e) => change({ size: Number(e.target.value) })}>
+          {SIZES.map((z) => <option key={z.size} value={z.size}>{z.label}</option>)}
         </select>
         {printer.mode === 'serial' && (
           <select value={printer.baud} onChange={(e) => change({ baud: Number(e.target.value) }, true)}>
