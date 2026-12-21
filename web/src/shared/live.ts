@@ -13,7 +13,11 @@ function useFeed<T>(streamUrl: string | null, stateUrl: string, event: string, s
     let es: EventSource | null = null;
     let poll: ReturnType<typeof setInterval> | null = null;
     let closed = false;
+    let newest = 0;
     const accept = (v: T) => {
+      // A slow fetch can land after a newer live update: never go backwards.
+      if (serverTime(v) < newest) return;
+      newest = serverTime(v);
       offset.current = serverTime(v) - Date.now();
       setValue(v);
       setOnline(true);
@@ -29,19 +33,41 @@ function useFeed<T>(streamUrl: string | null, stateUrl: string, event: string, s
         accept(body);
       } catch { setOnline(false); }
     };
-    es = new EventSource(streamUrl);
-    es.addEventListener(event, (e) => accept(JSON.parse((e as MessageEvent).data)));
-    es.onopen = () => { if (poll) { clearInterval(poll); poll = null; } };
-    es.onerror = () => {
-      setOnline(false);
-      void fetchOnce();
-      if (!poll && !closed) poll = setInterval(fetchOnce, 3000);
+    let heard = Date.now();
+    const connect = () => {
+      es?.close();
+      heard = Date.now();
+      es = new EventSource(streamUrl);
+      es.addEventListener(event, (e) => { heard = Date.now(); accept(JSON.parse((e as MessageEvent).data)); });
+      es.addEventListener('ping', () => { heard = Date.now(); });
+      es.onopen = () => { heard = Date.now(); if (poll) { clearInterval(poll); poll = null; } };
+      es.onerror = () => {
+        setOnline(false);
+        void fetchOnce();
+        if (!poll && !closed) poll = setInterval(fetchOnce, 3000);
+      };
     };
+    connect();
+    // The server pings every 15 seconds. Silence for much longer means the connection died without
+    // saying so (a phone that hopped wifi, or slept): fetch the latest and connect afresh.
+    const watchdog = setInterval(() => {
+      if (closed || Date.now() - heard < 40_000) return;
+      void fetchOnce();
+      connect();
+    }, 5000);
     // Phones sleep: catch up the moment the page is looked at again.
-    const wake = () => { if (document.visibilityState === 'visible') void fetchOnce(); };
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return;
+      void fetchOnce();
+      if (Date.now() - heard > 20_000) connect();
+    };
     document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
     // Cloud Run ends long requests eventually; EventSource reconnects by itself.
-    return () => { closed = true; es?.close(); if (poll) clearInterval(poll); document.removeEventListener('visibilitychange', wake); };
+    return () => {
+      closed = true; es?.close(); clearInterval(watchdog); if (poll) clearInterval(poll);
+      document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake);
+    };
   }, [streamUrl, stateUrl]);
 
   return { value, setValue, online, error, offset };
