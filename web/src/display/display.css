@@ -140,7 +140,7 @@ html, body, #root { height: 100%; overflow: hidden; background: #000; }
 .shout span { font: 700 18px var(--mono); text-transform: uppercase; letter-spacing: 2px; }
 .board { background: var(--panel); color: var(--panel-fg); border: 6px solid var(--shadow); box-shadow: 16px 16px 0 var(--shadow); display: flex; flex-direction: column; min-height: 0; }
 .board-last { display: flex; align-items: center; gap: 14px; padding: 10px 22px; background: var(--shadow); color: var(--gold); font: 700 24px var(--mono); text-transform: uppercase; letter-spacing: 2px; min-height: 86px; }
-.board-last span { margin-right: 10px; }
+.board-last > span:first-child { margin-right: 10px; }
 .board-grid { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; padding: 14px; min-height: 0; }
 .board-n { display: grid; place-items: center; font: 700 34px var(--mono); color: #C9BFAE; border: 3px solid #E4DBCB; }
 .board-n.on { background: var(--pine); color: #fff; border-color: var(--shadow); }

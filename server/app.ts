@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -251,6 +252,8 @@ export async function createApp(opts: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
+  // Phones on a busy hall's wifi: send pages and state gzipped. Live streams are left alone (they must not buffer).
+  app.use(compression({ filter: (req, res) => !String(res.getHeader('Content-Type') ?? '').includes('event-stream') && !req.path.endsWith('/stream') && compression.filter(req, res) }));
   app.use(express.json({ limit: '200kb' }));
 
   const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -284,7 +287,7 @@ export async function createApp(opts: AppOptions) {
     sse(res);
     res.write(`retry: 2000\nevent: state\ndata: ${JSON.stringify(await state())}\n\n`);
     tvClients.add(res);
-    const ping = setInterval(() => res.write(`: ping ${now()}\n\n`), 20_000);
+    const ping = setInterval(() => res.write(`event: ping\ndata: ${now()}\n\n`), 15_000);
     req.on('close', () => { clearInterval(ping); tvClients.delete(res); });
   }));
 
@@ -307,7 +310,7 @@ export async function createApp(opts: AppOptions) {
     sse(res);
     res.write(`retry: 2000\nevent: view\ndata: ${JSON.stringify(await view(t))}\n\n`);
     phoneClients.set(res, t.id);
-    const ping = setInterval(() => res.write(`: ping ${now()}\n\n`), 20_000);
+    const ping = setInterval(() => res.write(`event: ping\ndata: ${now()}\n\n`), 15_000);
     req.on('close', () => { clearInterval(ping); phoneClients.delete(res); });
   }));
 

@@ -187,7 +187,12 @@ function CardScreen({ code, state, round, me, offset, onMe }: {
     const on = !have.has(n);
     setMarks((m) => (on ? [...m, n] : m.filter((x) => x !== n)));
     if (on) { playPop(); navigator.vibrate?.(15); }
-    post<{ marks: number[] }>(code, 'dab', { roundId: round.id, n, on }).catch(() => undefined);
+    // Saved so the card survives a refresh. A dab lost to patchy wifi is tried again a few times.
+    const body = { roundId: round.id, n, on };
+    const send = (left: number): void => {
+      post<{ marks: number[] }>(code, 'dab', body).catch(() => { if (left > 0) setTimeout(() => send(left - 1), 1500); });
+    };
+    send(3);
   };
   const shout = async () => {
     setBusy(true);

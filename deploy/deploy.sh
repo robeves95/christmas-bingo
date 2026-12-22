@@ -96,7 +96,7 @@ g run deploy "$SERVICE" --source . --region "$REGION" \
   --build-service-account "projects/$PROJECT/serviceAccounts/$BUILD_SA" \
   --allow-unauthenticated --no-invoker-iam-check \
   --min-instances 0 --max-instances 1 \
-  --concurrency 500 --cpu 1 --memory 512Mi --timeout 3600 \
+  --concurrency 500 --cpu 1 --memory 512Mi --timeout 3600 --cpu-boost --no-cpu-throttling \
   --set-env-vars "$ENVS" \
   --set-secrets "ADMIN_PASSWORD=bb-admin-password:latest,SESSION_SECRET=bb-session-secret:latest"
 
