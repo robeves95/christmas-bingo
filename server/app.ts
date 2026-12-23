@@ -18,6 +18,7 @@ import {
   avatarStatus, checkKey, clipStatus, draftCall, draftFalseCall, draftFinale, draftRoundIntro, draftWelcome, listVoices,
   MODELS, draftWinner, nameText, speak, winnerLine,
 } from './host.ts';
+import { mountNight } from './night.ts';
 import { LocalMediaStore } from './store/file.ts';
 import type { MediaStore, Store } from './store/types.ts';
 
@@ -915,6 +916,8 @@ export async function createApp(opts: AppOptions) {
     res.json({ ok: true });
   }));
 
+  mountNight(app, api, { db, store, now, mutate, wrap, sse });
+
   app.use('/api', api);
 
   if (media instanceof LocalMediaStore) {
@@ -934,6 +937,8 @@ export async function createApp(opts: AppOptions) {
     };
     app.get(['/display', '/display/'], page('display'));
     app.get(['/admin', '/admin/'], page('admin'));
+    app.get(['/night', '/night/'], page('night'));
+    app.get(['/night/admin', '/night/admin/'], page(path.join('night', 'admin')));
     app.get(['/t/:code', '/play', '/play/'], page('play'));
     app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache').sendFile(path.join(web, 'index.html')); });
   }

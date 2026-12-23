@@ -292,3 +292,36 @@ export function formatMoney(pence: number): string {
   const s = abs % 100 === 0 ? `£${(abs / 100).toLocaleString('en-GB')}` : `£${(abs / 100).toFixed(2)}`;
   return neg ? `-${s}` : s;
 }
+
+// ---- The night: one TV and one admin for every game ---------------------------------------------
+/** One of the games the main screen can switch to. */
+export interface NightApp {
+  key: string;
+  name: string;
+  emoji: string;
+  /** Address of its TV page and its admin page. */
+  display: string;
+  admin: string;
+}
+/** A line on the night's schedule. `app` is the game it switches the TV to, or null (food, a break). */
+export interface NightItem {
+  id: string;
+  time: string;
+  title: string;
+  note: string;
+  app: string | null;
+}
+export interface Night {
+  title: string;
+  subtitle: string;
+  apps: NightApp[];
+  schedule: NightItem[];
+  /** What the TV shows: "home" (the schedule) or an app key. */
+  showing: string;
+  /** The schedule item most recently put on the TV: everything up to it counts as done. */
+  currentItem: string | null;
+  /** Goes up on every switch, so screens know to play the changeover. */
+  seq: number;
+  changedAt: number;
+}
+export interface NightState extends Night { serverTime: number }

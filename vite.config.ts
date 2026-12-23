@@ -16,6 +16,8 @@ export default defineConfig({
         display: resolve(import.meta.dirname, 'web/display/index.html'),
         admin: resolve(import.meta.dirname, 'web/admin/index.html'),
         play: resolve(import.meta.dirname, 'web/play/index.html'),
+        night: resolve(import.meta.dirname, 'web/night/index.html'),
+        nightAdmin: resolve(import.meta.dirname, 'web/night/admin/index.html'),
       },
     },
   },

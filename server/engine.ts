@@ -4,8 +4,7 @@ import { BOOBY_PRIZES, CALLS, FORFEITS } from '../shared/fun.ts';
 import { defaultSongs, PLAYLISTS } from '../shared/songs.ts';
 import type {
   AdminPlayer, CallView, Clip, Config, HostSettings, Me, Meta, Phase, Prize, PrizeKind, PrizeView, PublicRound,
-  PublicState, Round, RoundSummary, RoundType, Song, Ticket,
-} from '../shared/types.ts';
+  PublicState, Round, RoundSummary, RoundType, Song, Ticket, Night } from '../shared/types.ts';
 import { PRIZE_ORDER } from '../shared/types.ts';
 
 export interface DB {
@@ -18,6 +17,7 @@ export interface DB {
   marks: Record<string, Record<string, number[]>>;
   host: HostSettings;
   secrets: Secrets;
+  night: Night;
 }
 export interface Secrets { elevenLabsKey: string | null }
 
@@ -75,6 +75,30 @@ export function emptyDB(): DB {
     marks: {},
     host: defaultHost(),
     secrets: { elevenLabsKey: null },
+    night: defaultNight(),
+  };
+}
+
+const site = (sub: string, emoji: string, name: string) => ({
+  key: sub, name, emoji, display: `https://${sub}.fordycechristmas.app/display`, admin: `https://${sub}.fordycechristmas.app/admin`,
+});
+export function defaultNight(): Night {
+  return {
+    title: 'Fordyce Christmas Night',
+    subtitle: 'Merry Christmas, everyone!',
+    apps: [
+      site('races', '🏇', 'Race Night'),
+      site('traitors', '🗡️', 'The Traitors'),
+      site('bingo', '🎱', 'Bongo Bingo'),
+      site('karaoke', '🎤', 'Karaoke'),
+    ],
+    schedule: [
+      { id: 'n1', time: '7:00', title: 'Race Night', note: 'Pick your horse at the till', app: 'races' },
+      { id: 'n2', time: '8:00', title: 'The Traitors', note: 'Trust nobody', app: 'traitors' },
+      { id: 'n3', time: '9:00', title: 'Bongo Bingo', note: 'Phones out, eyes down', app: 'bingo' },
+      { id: 'n4', time: '10:00', title: 'Karaoke', note: 'Scan the code and pick your song', app: 'karaoke' },
+    ],
+    showing: 'home', currentItem: null, seq: 0, changedAt: 0,
   };
 }
 
