@@ -24,6 +24,7 @@ function Home() {
       <nav className="home-links">
         <a href="/display">TV display</a>
         <a href="/admin">Admin</a>
+        <a href="/night/admin">Tonight's host panel</a>
       </nav>
     </main>
   );

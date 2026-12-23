@@ -1,4 +1,4 @@
-import type { Config, HostSettings, Meta, Round, Song, Ticket } from '../../shared/types.ts';
+import type { Config, HostSettings, Meta, Night, Round, Song, Ticket } from '../../shared/types.ts';
 import type { DB, Secrets } from '../engine.ts';
 
 /** Persistence. The server keeps the whole night in memory and writes through. */
@@ -17,6 +17,7 @@ export interface Store {
   deleteAllMarks(): Promise<void>;
   saveHost(h: HostSettings): Promise<void>;
   saveSecrets(s: Secrets): Promise<void>;
+  saveNight(n: Night): Promise<void>;
 }
 
 /** Where songs, host audio and host videos live. */

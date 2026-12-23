@@ -1,7 +1,7 @@
 // Production store: Firestore for state, Cloud Storage for media.
 import { Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
-import type { Config, HostSettings, Meta, Round, Song, Ticket } from '../../shared/types.ts';
+import type { Config, HostSettings, Meta, Round, Song, Ticket, Night } from '../../shared/types.ts';
 import { emptyDB, type DB, type Secrets } from '../engine.ts';
 import type { MediaStore, Store } from './types.ts';
 
@@ -19,7 +19,7 @@ export class FirestoreStore implements Store {
 
   async load(): Promise<DB> {
     const db = emptyDB();
-    const [cfg, meta, host, secrets, songs, rounds, tickets, marks] = await Promise.all([
+    const [cfg, meta, host, secrets, songs, rounds, tickets, marks, night] = await Promise.all([
       this.settings().doc('config').get(),
       this.settings().doc('meta').get(),
       this.settings().doc('host').get(),
@@ -28,10 +28,12 @@ export class FirestoreStore implements Store {
       this.rounds().get(),
       this.tickets().get(),
       this.marks().get(),
+      this.settings().doc('night').get(),
     ]);
     if (cfg.exists) db.config = { ...db.config, ...(cfg.data() as Config) };
     if (meta.exists) db.meta = { ...db.meta, ...(meta.data() as Meta) };
     if (host.exists) db.host = { ...db.host, ...(host.data() as HostSettings) };
+    if (night.exists) db.night = { ...db.night, ...(night.data() as Night) };
     if (secrets.exists) db.secrets = { ...db.secrets, ...(secrets.data() as Secrets) };
     if (songs.exists) db.songs = (songs.data() as { songs: Song[] }).songs ?? db.songs;
     if (!rounds.empty) db.rounds = rounds.docs.map((d) => d.data() as Round);
@@ -43,6 +45,7 @@ export class FirestoreStore implements Store {
   async saveMeta(m: Meta) { await this.settings().doc('meta').set(m); }
   async saveHost(h: HostSettings) { await this.settings().doc('host').set(h); }
   async saveSecrets(s: Secrets) { await this.settings().doc('secrets').set(s); }
+  async saveNight(n: Night) { await this.settings().doc('night').set(n); }
   async saveSongs(songs: Song[]) { await this.settings().doc('songs').set({ songs }); }
   async saveRound(r: Round) { await this.rounds().doc(r.id).set(r); }
   async replaceRounds(rounds: Round[]) {

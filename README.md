@@ -16,6 +16,8 @@ kept in step live. About 30 phones is well within what it handles.
 | Phones | `/` (or scan the ticket: `/t/<code>`) | players |
 | TV | `/display` | the big screen and the speakers |
 | Admin | `/admin` | whoever runs the night |
+| Main screen | `/night` | the one TV page for the whole night: schedule, then whichever game is on |
+| Host | `/night/admin` | switches the main screen between games, with every game's admin in a tab |
 
 ## The night (4 rounds, about an hour)
 
@@ -63,6 +65,22 @@ Rounds, names, prize shares and silly bonus prizes can all be changed in **Admin
 
 Good to know: a phone that locks or loses the page just scans the ticket again and carries on. A wrong
 BINGO locks that player's button for 10 seconds. Song titles stay hidden on the TV until the clip ends.
+
+## The whole night on one screen
+
+Bingo also looks after the TV for the rest of the night, so nobody has to change the address between games.
+
+1. On the TV open **`/night`**, full screen, and click once. It shows a Christmas schedule for the night.
+2. On your laptop or phone open **`/night/admin`** (same password as the Bingo admin).
+3. Press a game, or **Next on the schedule**: the curtains close on the TV, the game is named, and they open on
+   that game's own TV page. **Schedule** brings the schedule back, with what has been played ticked off.
+4. Each game's own admin is a tab along the top, so everything is run from the one page. You log in to each
+   game once in its tab.
+
+The schedule, the title and the address of each game are edited on the same page (Race Night, Traitors, Bingo and
+Karaoke at `races.`, `traitors.`, `bingo.` and `karaoke.fordycechristmas.app` to begin with). A break with no game
+is a line with "No game". The games are shown inside this page, started for you, so the one click on `/night`
+covers the sound for all of them.
 
 ## Deploying (Google Cloud, project `race-night-app`)
 

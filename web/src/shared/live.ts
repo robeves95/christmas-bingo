@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerView, PublicState } from '../../../shared/types.ts';
 
 /** A live feed over SSE with polling fallback. `offset` = serverTime - localTime. */
-function useFeed<T>(streamUrl: string | null, stateUrl: string, event: string, serverTime: (v: T) => number) {
+export function useFeed<T>(streamUrl: string | null, stateUrl: string, event: string, serverTime: (v: T) => number) {
   const [value, setValue] = useState<T | null>(null);
   const [online, setOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
