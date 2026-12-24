@@ -192,7 +192,7 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
     if (searching >= 6) throw new RuleError('The jukebox is busy. Try again in a moment.', 429);
     searching += 1;
     try {
-      // Three ways in, tried in turn: YouTube sometimes refuses one of them from a cloud server.
+      // Three ways in: YouTube sometimes refuses one of them from a cloud server.
       const ask = (clientName: string, clientVersion: string, agent: string) => async () => {
         const r = await doFetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
           method: 'POST', signal: AbortSignal.timeout(7000),
@@ -216,12 +216,18 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
         if (end < 0) throw new Error(`page had no results (${html.length} bytes)`);
         return readSearch(JSON.parse(html.slice(at + 16, end)));
       };
+      // All three at once, and the first that finds songs wins: from the live server the first two often just hang.
       let songs: JukeFound[] = [];
       const why: string[] = [];
-      for (const way of [ask('WEB', '2.20241201.00.00', desktop), ask('MWEB', '2.20241201.00.00', phone), page]) {
-        try { songs = (await way()).slice(0, 12); if (songs.length) break; why.push('empty'); }
-        catch (e) { why.push(String((e as Error).message).slice(0, 60)); }
-      }
+      await new Promise<void>((done) => {
+        const ways = [page, ask('WEB', '2.20241201.00.00', desktop), ask('MWEB', '2.20241201.00.00', phone)];
+        let left = ways.length;
+        for (const way of ways) {
+          way().then((got) => { if (got.length && !songs.length) { songs = got.slice(0, 12); done(); } else if (!got.length) why.push('empty'); },
+            (e) => { why.push(String((e as Error).message).slice(0, 60)); })
+            .finally(() => { left -= 1; if (!left) done(); });
+        }
+      });
       if (!songs.length && why.some((w) => w !== 'empty')) {
         console.warn(`jukebox search failed for "${q}": ${why.join('; ')}`);
         res.status(502).json({ error: 'Could not reach YouTube. Try again.', detail: why.join('; ') });
