@@ -15,6 +15,9 @@ PROJECT="${PROJECT:-race-night-app}"
 REGION="${REGION:-europe-west1}"
 SERVICE="${SERVICE:-bongo-bingo}"
 DOMAIN="${DOMAIN-bingo.fordycechristmas.app}"
+# The whole night's main screen and host panel: the same service under a second name.
+NIGHT_DOMAIN="${NIGHT_DOMAIN-night.fordycechristmas.app}"
+[ -z "$DOMAIN" ] && NIGHT_DOMAIN=""
 BUCKET="${BUCKET:-${PROJECT}-bongo-bingo}"
 SA_NAME="${SA_NAME:-bongo-bingo-run}"
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
@@ -102,7 +105,8 @@ g run deploy "$SERVICE" --source . --region "$REGION" \
 
 URL=$(g run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
 
-if [ -z "${DEPLOY_ONLY:-}" ] && [ -n "$DOMAIN" ]; then
+map_domain() {
+  local DOMAIN="$1"
   echo "==> Custom domain $DOMAIN"
   if g beta run domain-mappings describe --domain "$DOMAIN" --region "$REGION" >/dev/null 2>&1; then
     echo "    already mapped"
@@ -111,7 +115,7 @@ if [ -z "${DEPLOY_ONLY:-}" ] && [ -n "$DOMAIN" ]; then
     echo "         gcloud domains verify ${DOMAIN#*.}"
     echo "       with the Google account that owns the domain, then run this script again."
   fi
-  # The DNS record: bingo -> Google's front door. Only this one name is touched.
+  # The DNS record: this name -> Google's front door. Only this one name is touched.
   PARENT="${DOMAIN#*.}"
   ZONE=$(g dns managed-zones list --filter="dnsName=$PARENT." --format='value(name)' 2>/dev/null | head -n1 || true)
   if [ -n "$ZONE" ]; then
@@ -127,10 +131,19 @@ if [ -z "${DEPLOY_ONLY:-}" ] && [ -n "$DOMAIN" ]; then
   echo "    Google now issues the HTTPS certificate. That takes 15 minutes to an hour the first time;"
   echo "    until then https://$DOMAIN will not load. Check with:"
   echo "      gcloud beta run domain-mappings describe --domain $DOMAIN --region $REGION --project $PROJECT"
+}
+if [ -z "${DEPLOY_ONLY:-}" ]; then
+  for d in $DOMAIN $NIGHT_DOMAIN; do map_domain "$d"; done
 fi
 
 SITE="$URL"; [ -n "$DOMAIN" ] && SITE="https://$DOMAIN"
 echo
+if [ -n "$NIGHT_DOMAIN" ]; then
+  echo
+  echo "The night:"
+  echo "  Main screen: https://$NIGHT_DOMAIN        (open once on the TV)"
+  echo "  Host panel : https://$NIGHT_DOMAIN/admin"
+fi
 echo "Bongo Bingo is live:"
 echo "  Players    : $SITE   (the ticket QR codes open $SITE/t/<code>)"
 echo "  TV display : $SITE/display"

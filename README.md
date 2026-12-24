@@ -70,12 +70,15 @@ BINGO locks that player's button for 10 seconds. Song titles stay hidden on the 
 
 Bingo also looks after the TV for the rest of the night, so nobody has to change the address between games.
 
-1. On the TV open **`/night`**, full screen, and click once. It shows a Christmas schedule for the night.
-2. On your laptop or phone open **`/night/admin`** (same password as the Bingo admin).
+1. On the TV open **`night.fordycechristmas.app`**, full screen, and click once. It shows a Christmas schedule for the night.
+2. On your laptop or phone open **`night.fordycechristmas.app/admin`** (same password as the Bingo admin).
 3. Press a game, or **Next on the schedule**: the curtains close on the TV, the game is named, and they open on
    that game's own TV page. **Schedule** brings the schedule back, with what has been played ticked off.
 4. Each game's own admin is a tab along the top, so everything is run from the one page. You log in to each
    game once in its tab.
+
+`night.` is the same Bingo service under a second name (`deploy.sh` maps both); the pages are also at `/night` and
+`/night/admin` on the Bingo address.
 
 The schedule, the title and the address of each game are edited on the same page (Race Night, Traitors, Bingo and
 Karaoke at `races.`, `traitors.`, `bingo.` and `karaoke.fordycechristmas.app` to begin with). A break with no game
