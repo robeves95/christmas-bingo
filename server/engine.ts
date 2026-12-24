@@ -107,7 +107,7 @@ export function defaultNight(): Night {
       { id: 'n3', time: '9:00', title: 'Bongo Bingo', note: 'Phones out, eyes down', app: 'bingo' },
       { id: 'n4', time: '10:00', title: 'Karaoke', note: 'Scan the code and pick your song', app: 'karaoke' },
     ],
-    showing: 'home', currentItem: null, seq: 0, changedAt: 0, v: 2,
+    showing: 'home', currentItem: null, seq: 0, changedAt: 0,
   };
 }
 

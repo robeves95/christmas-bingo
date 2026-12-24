@@ -35,9 +35,10 @@ export function mountNight(app: Router, api: Router, { db, store, now, mutate, w
     for (const res of clients) res.write(`event: night\ndata: ${payload}\n\n`);
   };
   // A night saved before the jukebox existed gets it added, once.
-  if ((db.night.v ?? 1) < 2) {
+  // (The mark is only ever written here: a saved night is laid over the defaults when loaded, so a default mark would hide the need.)
+  if ((db.night.v ?? 1) < 3) {
     if (!db.night.apps.some((a) => a.key === 'jukebox')) db.night.apps.push({ ...JUKEBOX_APP });
-    db.night.v = 2;
+    db.night.v = 3;
     void store.saveNight(db.night).catch(() => undefined);
   }
   const change = (fn: (n: Night) => void) => mutate(async () => { fn(db.night); await store.saveNight(db.night); }).then(push);
