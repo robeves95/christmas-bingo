@@ -97,8 +97,9 @@ and the one up next on title strips underneath.
 3. Pick **Christmas Dinner** (soft, familiar songs, quiet) or **Christmas Night** (Christmas hits and party anthems,
    loud) and press **Play**. Each list remembers its own volume.
 
-- **Picking songs from phones:** the TV shows a QR code. Scanning it opens the song list; a pick joins the line and
-  the TV shows whose pick it is. One phone can have three songs waiting. Picking the first song starts the music;
+- **Picking songs from phones:** the TV shows a QR code. Scanning it asks for a name, then lets the guest pick from
+  the list or search for any song on YouTube; a pick joins the line and the TV shows whose pick it is. Songs found on
+  YouTube play once and are not added to your list (switch **Any song from YouTube** off to keep guests to the list). One phone can have three songs waiting. Picking the first song starts the music;
   a jukebox the host has paused stays paused. Switch **Phone requests** off in the controls to hide the code.
 - **Shuffle** fills the gaps between picks without repeating until most of the list has played. **Play next** and
   **Play now** in the controls jump the queue.

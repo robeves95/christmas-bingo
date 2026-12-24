@@ -116,6 +116,12 @@ function Controls({ onLogout }: { onLogout: () => void }) {
           <button className={`ja-btn ${s.guests ? 'on' : ''}`} disabled={busy} onClick={() => post('guests', { on: !s.guests })}>📱 Phone requests {s.guests ? 'on' : 'off'}</button>
           <span className="ja-help" style={{ margin: 0 }}>{s.guests ? 'The TV shows a code to scan. Each phone can have three songs waiting.' : 'The code is hidden and phones cannot pick.'}</span>
         </div>
+        {s.guests && (
+          <div className="ja-row" style={{ marginTop: 8 }}>
+            <button className={`ja-btn ${s.anySong ? 'on' : ''}`} disabled={busy} onClick={() => post('anysong', { on: !s.anySong })}>Any song from YouTube {s.anySong ? 'on' : 'off'}</button>
+            <span className="ja-help" style={{ margin: 0 }}>{s.anySong ? 'Guests can search all of YouTube. Those songs play once and are not added to your list.' : 'Guests can only pick from this list.'}</span>
+          </div>
+        )}
         {s.queue.length > 0 && (
           <div className="ja-queue">
             {s.queue.map((id, i) => {

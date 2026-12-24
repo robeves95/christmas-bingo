@@ -100,7 +100,7 @@ html, body, #root { height: 100%; overflow: hidden; background: #05020A; }
 .jb-strip-top b { font: 700 21px var(--mono); letter-spacing: 6px; text-transform: uppercase; }
 .jb-strip-top span { font-size: 20px; font-weight: 800; color: var(--berry); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 12px; }
 .jb-card { display: flex; align-items: stretch; height: 116px; background: #FFF8EE; color: #1B0E0E; border: 4px solid #1B0E0E; border-radius: 8px; overflow: hidden;
-  box-shadow: inset 0 13px 0 var(--berry), inset 0 -13px 0 var(--berry), 0 6px 0 #4a4f57, 0 0 26px color-mix(in srgb, var(--a) 60%, transparent); animation: jb-drop .5s cubic-bezier(.2, 1.4, .4, 1); }
+  box-shadow: inset 0 13px 0 var(--berry), inset 0 -13px 0 var(--berry), 0 6px 0 #4a4f57, 0 0 26px color-mix(in srgb, var(--a) 60%, transparent); animation: jb-drop .6s cubic-bezier(.16, 1, .3, 1); }
 @keyframes jb-drop { from { transform: translateY(-26px) rotateX(70deg); opacity: 0; } }
 .jb-code { flex: none; width: 104px; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 700; background: #1B0E0E; color: var(--gold); }
 .jb-names { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 13px 20px; text-align: center; }
@@ -160,26 +160,6 @@ html.ja, html.ja body, html.ja #root { overflow: visible; height: auto; backgrou
 .ja-login { max-width: 360px; margin: 12vh auto; display: flex; flex-direction: column; gap: 12px; }
 .ja-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 
-/* ---- the phone page: pick a song ---- */
-.jp-page { max-width: 640px; margin: 0 auto; padding: 0 12px 90px; color: #FFF8EE; }
-.jp-top { position: sticky; top: 0; z-index: 5; background: linear-gradient(180deg, #12060F 82%, transparent); padding: 12px 0 14px; }
-.jp-top h1 { margin: 0 0 8px; font: 400 30px 'Pacifico', var(--font); text-align: center; text-shadow: 0 0 8px #FF2E4D, 0 0 22px #FF2E4D; }
-.jp-top h1 small { font-size: .55em; color: #FFD84D; text-shadow: 0 0 10px #FFD84D; margin-right: 4px; }
-.jp-now { display: flex; gap: 10px; align-items: center; background: #24101F; border: 2px solid #24F08A; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; box-shadow: 0 0 16px rgba(36, 240, 138, .25); }
-.jp-now b { font: 700 11px var(--mono); letter-spacing: 2px; text-transform: uppercase; color: #24F08A; flex: none; }
-.jp-now span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-.jp-fields { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
-.jp-fields input { width: 100%; min-width: 0; border: 2px solid #FFF8EE; background: #12060F; color: #FFF8EE; padding: 10px; border-radius: 10px; font-size: 16px; }
-.jp-song { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 2px; border-bottom: 1px solid #4a2a41; }
-.jp-song .n { min-width: 0; display: flex; flex-direction: column; }
-.jp-song .n strong, .jp-song .n span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jp-song .n span { font-size: 13px; color: #cdb9c6; }
-.jp-pick { border: 0; background: #FF2E4D; color: #fff; font-weight: 800; padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 14px rgba(255, 46, 77, .6); min-width: 76px; }
-.jp-pick:disabled { background: #3a2030; color: #cdb9c6; box-shadow: none; }
-.jp-pick.q { background: #FFD84D; color: #12060F; box-shadow: 0 0 14px rgba(255, 216, 77, .6); }
-.jp-toast { position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 9; padding: 14px 16px; border-radius: 14px; font-weight: 800; text-align: center; background: #24F08A; color: #12060F; box-shadow: 0 6px 30px #000; }
-.jp-toast.err { background: #FFD84D; }
-.jp-note { text-align: center; color: #cdb9c6; margin: 26px 0; }
 .ja-photos { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .ja-photos figure { margin: 0; position: relative; }
 .ja-photos img { width: 150px; height: 100px; object-fit: cover; border-radius: 8px; border: 2px solid #FFF8EE; display: block; }

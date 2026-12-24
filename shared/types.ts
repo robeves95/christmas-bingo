@@ -339,7 +339,11 @@ export interface JukeTrack {
   artist: string;
   /** Set when the TV could not play it (removed, or its owner blocks playing on other sites). It is skipped. */
   bad?: boolean;
+  /** A guest found it on YouTube: it plays when its turn comes and then leaves the list. */
+  guest?: boolean;
 }
+/** A song found by searching YouTube from a phone. */
+export interface JukeFound { videoId: string; title: string; artist: string; length: string }
 export interface Jukebox {
   mode: JukeMode;
   lists: Record<JukeMode, JukeTrack[]>;
@@ -361,6 +365,8 @@ export interface Jukebox {
   by: Record<string, string>;
   /** Who asked for the song playing now, if anyone. */
   nowBy: string | null;
+  /** Guests may pick any song on YouTube, not only the ones in the list. */
+  anySong: boolean;
   /** The host's own pictures, shown on the jukebox's screen between songs and behind the cabinet. */
   photos: { id: string; path: string }[];
 }
