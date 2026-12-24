@@ -25,6 +25,7 @@ function Home() {
         <a href="/display">TV display</a>
         <a href="/admin">Admin</a>
         <a href="/night/admin">Tonight's host panel</a>
+        <a href="/jukebox/admin">Jukebox</a>
       </nav>
     </main>
   );

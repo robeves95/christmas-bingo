@@ -325,3 +325,33 @@ export interface Night {
   changedAt: number;
 }
 export interface NightState extends Night { serverTime: number }
+
+// ---- Christmas Day jukebox ----------------------------------------------------------------------
+export type JukeMode = 'dinner' | 'party';
+export const JUKE_MODES: JukeMode[] = ['dinner', 'party'];
+export const JUKE_LABEL: Record<JukeMode, string> = { dinner: 'Christmas Dinner', party: 'Christmas Night' };
+export interface JukeTrack {
+  id: string;
+  videoId: string;
+  title: string;
+  artist: string;
+  /** Set when the TV could not play it (removed, or its owner blocks playing on other sites). It is skipped. */
+  bad?: boolean;
+}
+export interface Jukebox {
+  mode: JukeMode;
+  lists: Record<JukeMode, JukeTrack[]>;
+  /** 0-100, remembered for each mode: dinner is quiet, the party is not. */
+  volume: Record<JukeMode, number>;
+  shuffle: boolean;
+  playing: boolean;
+  nowId: string | null;
+  nextId: string | null;
+  /** Songs asked for by the host, played before anything else. */
+  queue: string[];
+  /** Most recent first, so shuffle does not repeat itself. */
+  recent: string[];
+  /** Goes up every time a song starts, so the TV knows to start it (again). */
+  seq: number;
+}
+export interface JukeState extends Jukebox { serverTime: number }

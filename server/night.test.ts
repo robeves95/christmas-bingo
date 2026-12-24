@@ -33,7 +33,7 @@ const start = async () => {
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'bingo-night-'));
   // A stand-in for the built web app: one line per page, so the test can tell which one it was given.
-  for (const [p, text] of [['', 'bingo home'], ['admin', 'bingo admin'], ['night', 'night tv'], ['night/admin', 'night host']]) {
+  for (const [p, text] of [['', 'bingo home'], ['admin', 'bingo admin'], ['night', 'night tv'], ['night/admin', 'night host'], ['jukebox', 'jukebox tv'], ['jukebox/admin', 'jukebox controls']]) {
     await mkdir(path.join(dir, 'web', p), { recursive: true });
     await writeFile(path.join(dir, 'web', p, 'index.html'), text);
   }
@@ -64,6 +64,9 @@ describe('the night', () => {
     assert.match((await title('/'))!, /^bingo home$/);
     assert.match((await title('/admin/'))!, /^bingo admin$/);
     assert.match((await title('/night/'))!, /^night tv$/);
+    assert.match((await title('/', 'jukebox.example.app'))!, /^jukebox tv$/);
+    assert.match((await title('/admin/', 'jukebox.example.app'))!, /^jukebox controls$/);
+    assert.match((await title('/jukebox/admin/'))!, /^jukebox controls$/);
   });
 
   it('needs the password to switch', async () => {

@@ -4,7 +4,7 @@ import { BOOBY_PRIZES, CALLS, FORFEITS } from '../shared/fun.ts';
 import { defaultSongs, PLAYLISTS } from '../shared/songs.ts';
 import type {
   AdminPlayer, CallView, Clip, Config, HostSettings, Me, Meta, Phase, Prize, PrizeKind, PrizeView, PublicRound,
-  PublicState, Round, RoundSummary, RoundType, Song, Ticket, Night } from '../shared/types.ts';
+  PublicState, Round, RoundSummary, RoundType, Song, Ticket, Night, Jukebox } from '../shared/types.ts';
 import { PRIZE_ORDER } from '../shared/types.ts';
 
 export interface DB {
@@ -18,7 +18,9 @@ export interface DB {
   host: HostSettings;
   secrets: Secrets;
   night: Night;
+  jukebox: Jukebox;
 }
+import { defaultJukebox } from './jukebox.ts';
 export interface Secrets { elevenLabsKey: string | null }
 
 export class RuleError extends Error {
@@ -76,6 +78,7 @@ export function emptyDB(): DB {
     host: defaultHost(),
     secrets: { elevenLabsKey: null },
     night: defaultNight(),
+    jukebox: defaultJukebox(),
   };
 }
 
