@@ -312,6 +312,8 @@ export interface NightItem {
   app: string | null;
 }
 export interface Night {
+  /** Which built-in games this night has been offered (so a new one is added once, and stays removed if removed). */
+  v?: number;
   title: string;
   subtitle: string;
   apps: NightApp[];
@@ -353,5 +355,16 @@ export interface Jukebox {
   recent: string[];
   /** Goes up every time a song starts, so the TV knows to start it (again). */
   seq: number;
+  /** Whether people can pick songs from their phones (the QR code on the TV). */
+  guests: boolean;
+  /** Who asked for each waiting song: track id -> name ("" if they gave none). */
+  by: Record<string, string>;
+  /** Who asked for the song playing now, if anyone. */
+  nowBy: string | null;
+  /** The host's own pictures, shown on the jukebox's screen between songs and behind the cabinet. */
+  photos: { id: string; path: string }[];
 }
 export interface JukeState extends Jukebox { serverTime: number }
+/** How many songs one phone can have waiting, and how long the line can get. */
+export const JUKE_PER_PHONE = 3;
+export const JUKE_QUEUE_MAX = 30;

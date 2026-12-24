@@ -10,6 +10,9 @@ export interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
   getPlayerState(): number;
+  stopVideo(): void;
+  /** Not in YouTube's documentation, but it is how captions are switched off. */
+  unloadModule?(name: string): void;
   destroy(): void;
 }
 interface YTApi {

@@ -918,7 +918,7 @@ export async function createApp(opts: AppOptions) {
   }));
 
   mountNight(app, api, { db, store, now, mutate, wrap, sse });
-  mountJukebox(app, api, { db, store, now, rng, mutate, wrap, sse });
+  mountJukebox(app, api, { db, store, media, now, rng, mutate, wrap, sse });
 
   app.use('/api', api);
 
@@ -950,6 +950,8 @@ export async function createApp(opts: AppOptions) {
     app.get(['/night/admin', '/night/admin/'], page(path.join('night', 'admin')));
     app.get(['/jukebox', '/jukebox/'], page('jukebox'));
     app.get(['/jukebox/admin', '/jukebox/admin/'], page(path.join('jukebox', 'admin')));
+    app.get(['/jukebox/pick', '/jukebox/pick/'], page(path.join('jukebox', 'pick')));
+    app.get(['/pick', '/pick/'], (req, res, next) => { if (own(req) === 'jukebox') page(path.join('jukebox', 'pick'))(req, res); else next(); });
     app.get(['/t/:code', '/play', '/play/'], page('play'));
     app.get('/', either('.', '.'));
   }

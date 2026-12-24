@@ -87,20 +87,27 @@ Karaoke at `races.`, `traitors.`, `bingo.` and `karaoke.fordycechristmas.app` to
 is a line with "No game". The games are shown inside this page, started for you, so the one click on `/night`
 covers the sound for all of them.
 
-## Christmas Day jukebox
+## The Fordyce Jukebox (Christmas Day)
 
-Music for Christmas Day, played from YouTube inside an eighties jukebox on the TV, with the song now playing and the
-one up next on title strips underneath.
+Music for Christmas Day, played from YouTube inside a neon Christmas jukebox on the TV, with the song now playing
+and the one up next on title strips underneath.
 
 1. On the TV open **`jukebox.fordycechristmas.app`**, full screen, and click once.
 2. On your phone open **`jukebox.fordycechristmas.app/admin`** (the Bingo admin password).
 3. Pick **Christmas Dinner** (soft, familiar songs, quiet) or **Christmas Night** (Christmas hits and party anthems,
    loud) and press **Play**. Each list remembers its own volume.
 
-It shuffles without repeating until most of the list has played. **Play next** and **Play now** jump the queue.
-There are about fifty starter songs in each list. To add your own, paste YouTube video links, or a link to a whole
-playlist (Public or Unlisted), in the controls; the names come from YouTube. A video that will not play (removed,
-or blocked from other sites by its owner) is skipped, marked and not offered again.
+- **Picking songs from phones:** the TV shows a QR code. Scanning it opens the song list; a pick joins the line and
+  the TV shows whose pick it is. One phone can have three songs waiting. Picking the first song starts the music;
+  a jukebox the host has paused stays paused. Switch **Phone requests** off in the controls to hide the code.
+- **Shuffle** fills the gaps between picks without repeating until most of the list has played. **Play next** and
+  **Play now** in the controls jump the queue.
+- **Crossfade:** each song fades into the next over six seconds (sound and picture). Captions are switched off.
+- **Songs:** about fifty starter songs in each list. To add your own, paste YouTube video links, or a link to a
+  whole playlist (Public or Unlisted), in the controls; the names come from YouTube. A video that will not play
+  (removed, or blocked from other sites by its owner) is skipped, marked and not offered again.
+- **Pictures:** add your own in the controls. They show on the jukebox's screen between songs and softly behind it.
+- It is also one of the games on the night's main screen (`/night/admin`).
 
 YouTube may show adverts. Signing in to YouTube with a Premium account in the TV's browser normally stops them.
 Use one TV page at a time: every open one plays the music. Like `night.`, `jukebox.` is the same service under
