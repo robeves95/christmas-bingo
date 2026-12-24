@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { get } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -24,13 +25,18 @@ async function call(method: string, url: string, body?: unknown, auth = true) {
 }
 const night = async () => (await call('GET', '/api/night/state', undefined, false)).body;
 const start = async () => {
-  app = await createApp({ store: new FileStore(dir), media: new LocalMediaStore(dir), password: 'pw', secret: 's', now: () => clock });
+  app = await createApp({ store: new FileStore(dir), media: new LocalMediaStore(dir), password: 'pw', secret: 's', now: () => clock, webDir: path.join(dir, 'web') });
   server = app.app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'bingo-night-'));
+  // A stand-in for the built web app: one line per page, so the test can tell which one it was given.
+  for (const [p, text] of [['', 'bingo home'], ['admin', 'bingo admin'], ['night', 'night tv'], ['night/admin', 'night host']]) {
+    await mkdir(path.join(dir, 'web', p), { recursive: true });
+    await writeFile(path.join(dir, 'web', p, 'index.html'), text);
+  }
   await start();
   token = ((await call('POST', '/api/auth/login', { password: 'pw' })).body as unknown as { token: string }).token;
 });
@@ -43,6 +49,21 @@ describe('the night', () => {
     assert.deepEqual(n.apps.map((a) => a.key), ['races', 'traitors', 'bingo', 'karaoke']);
     assert.equal(n.schedule.length, 4);
     assert.equal(n.currentItem, null);
+  });
+
+  it('serves the main screen and host panel on the night address only', async () => {
+    const title = (url: string, host?: string) => new Promise<string>((resolve, reject) => {
+      get(base + url, { headers: host ? { Host: host } : {} }, (res) => {
+        let html = '';
+        res.on('data', (c) => { html += c; });
+        res.on('end', () => resolve(html.trim()));
+      }).on('error', reject);
+    });
+    assert.match((await title('/', 'night.example.app'))!, /^night tv$/);
+    assert.match((await title('/admin/', 'night.example.app'))!, /^night host$/);
+    assert.match((await title('/'))!, /^bingo home$/);
+    assert.match((await title('/admin/'))!, /^bingo admin$/);
+    assert.match((await title('/night/'))!, /^night tv$/);
   });
 
   it('needs the password to switch', async () => {

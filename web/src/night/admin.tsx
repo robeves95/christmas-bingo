@@ -7,6 +7,8 @@ import { useFeed } from '../shared/live.ts';
 import './night.css';
 
 document.documentElement.classList.add('na');
+/** The main screen: the front page on night.<domain>, /night anywhere else. */
+const tvPage = location.pathname.startsWith('/night') ? '/night' : '/';
 
 function App() {
   const [authed, setAuthed] = useState(!!token.get());
@@ -82,7 +84,7 @@ function Tonight({ night, openTab }: { night: NightState; openTab: (key: string)
     <div className="na-tonight">
       <section className="na-card na-now">
         <strong>{onTv ? `${onTv.emoji} ${onTv.name} is on the TV` : '🎄 The schedule is on the TV'}</strong>
-        <span>The main screen is <a href="/night" target="_blank" rel="noreferrer" style={{ color: '#FFC83D' }}>/night</a>: open it once on the TV, full screen, and click it.</span>
+        <span>The main screen is <a href={tvPage} target="_blank" rel="noreferrer" style={{ color: '#FFC83D' }}>{location.host}{tvPage === '/' ? '' : tvPage}</a>: open it once on the TV, full screen, and click it.</span>
       </section>
 
       <section className="na-card">

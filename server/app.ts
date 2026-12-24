@@ -936,11 +936,14 @@ export async function createApp(opts: AppOptions) {
       res.set('Cache-Control', 'no-cache').sendFile(path.join(web, name, 'index.html'));
     };
     app.get(['/display', '/display/'], page('display'));
-    app.get(['/admin', '/admin/'], page('admin'));
+    // On the night's own address (night.<domain>) the main screen is the front page and /admin is the host panel.
+    const nightHost = (req: Request) => req.hostname.startsWith('night.');
+    const either = (night: string, usual: string) => (req: Request, res: Response) => page(nightHost(req) ? night : usual)(req, res);
+    app.get(['/admin', '/admin/'], either(path.join('night', 'admin'), 'admin'));
     app.get(['/night', '/night/'], page('night'));
     app.get(['/night/admin', '/night/admin/'], page(path.join('night', 'admin')));
     app.get(['/t/:code', '/play', '/play/'], page('play'));
-    app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache').sendFile(path.join(web, 'index.html')); });
+    app.get('/', either('night', '.'));
   }
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found.' }); });
