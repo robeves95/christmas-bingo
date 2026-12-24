@@ -1,6 +1,6 @@
 // Christmas Day jukebox: two playlists of YouTube videos (dinner and party), one TV that plays them.
 import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
-import { JUKE_MODES, JUKE_PER_PHONE, JUKE_QUEUE_MAX, type JukeMode, type JukeState, type JukeTrack, type Jukebox } from '../shared/types.ts';
+import { JUKE_MODES, JUKE_PER_PHONE, JUKE_QUEUE_MAX, type JukeFound, type JukeMode, type JukeState, type JukeTrack, type Jukebox } from '../shared/types.ts';
 import { RuleError, type DB } from './engine.ts';
 import { DEFAULT_TRACKS } from './jukebox-songs.ts';
 import type { MediaStore, Store } from './store/types.ts';
@@ -22,7 +22,7 @@ export function defaultJukebox(): Jukebox {
   for (const mode of JUKE_MODES) {
     lists[mode] = DEFAULT_TRACKS[mode].map(([videoId, artist, title]) => ({ id: `${mode[0]}-${videoId}`, videoId, artist, title }));
   }
-  return { mode: 'dinner', lists, volume: { dinner: 35, party: 90 }, shuffle: true, playing: false, nowId: null, nextId: null, queue: [], recent: [], seq: 0, guests: true, by: {}, nowBy: null, photos: [] };
+  return { mode: 'dinner', lists, volume: { dinner: 35, party: 90 }, shuffle: true, playing: false, nowId: null, nextId: null, queue: [], recent: [], seq: 0, guests: true, anySong: true, by: {}, nowBy: null, photos: [] };
 }
 
 /** The 11-character video id in a YouTube link (or a bare id), or null. */
@@ -52,6 +52,33 @@ export function splitTitle(raw: string, channel: string): { artist: string; titl
 
 const playable = (j: Jukebox) => j.lists[j.mode].filter((t) => !t.bad);
 
+/** The songs in YouTube's answer to a search: ordinary videos between 45 seconds and 12 minutes, no live streams. */
+export function readSearch(answer: unknown): JukeFound[] {
+  const out: JukeFound[] = [];
+  const text = (v: unknown): string => {
+    const o = v as { simpleText?: string; runs?: { text?: string }[] } | undefined;
+    return o?.simpleText ?? (o?.runs ?? []).map((r) => r.text ?? '').join('');
+  };
+  const walk = (o: unknown, depth: number) => {
+    if (!o || typeof o !== 'object' || depth > 40 || out.length >= 30) return;
+    if (Array.isArray(o)) { for (const x of o) walk(x, depth + 1); return; }
+    const v = (o as { videoRenderer?: Record<string, unknown> }).videoRenderer;
+    if (v) {
+      const videoId = String(v.videoId ?? '');
+      const length = text(v.lengthText);
+      const parts = length.split(':').map(Number);
+      const secs = parts.length && parts.every(Number.isFinite) ? parts.reduce((a, n) => a * 60 + n, 0) : 0;
+      if (/^[\w-]{11}$/.test(videoId) && secs >= 45 && secs <= 720 && !out.some((s) => s.videoId === videoId)) {
+        out.push({ videoId, length, ...splitTitle(text(v.title).replace(/[\u0000-\u001f<>]/g, ' '), text(v.ownerText ?? v.longBylineText)) });
+      }
+      return;
+    }
+    for (const x of Object.values(o)) walk(x, depth + 1);
+  };
+  walk(answer, 0);
+  return out;
+}
+
 /** Chooses what follows `after`: the host's queue first, then shuffle (avoiding recent songs) or list order. */
 function pick(j: Jukebox, after: string | null, rng: () => number): string | null {
   const ok = playable(j);
@@ -60,12 +87,13 @@ function pick(j: Jukebox, after: string | null, rng: () => number): string | nul
     if (ok.some((t) => t.id === id) && id !== after) return id;
     j.queue.shift();
   }
-  const pool = ok.filter((t) => t.id !== after);
-  if (!pool.length) return ok[0]?.id ?? null;
+  // A guest's YouTube find only plays when asked for, never by shuffle.
+  const pool = ok.filter((t) => t.id !== after && !t.guest);
+  if (!pool.length) return ok.find((t) => !t.guest)?.id ?? null;
   if (!j.shuffle) {
     const all = j.lists[j.mode];
     const at = all.findIndex((t) => t.id === after);
-    for (let i = 1; i <= all.length; i++) { const t = all[(at + i) % all.length]; if (!t.bad && t.id !== after) return t.id; }
+    for (let i = 1; i <= all.length; i++) { const t = all[(at + i) % all.length]; if (!t.bad && !t.guest && t.id !== after) return t.id; }
   }
   const avoid = new Set(j.recent.slice(0, Math.floor(pool.length * 0.6)));
   const fresh = pool.filter((t) => !avoid.has(t.id));
@@ -97,6 +125,11 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
     if (j.nextId === j.nowId) j.nextId = null;
     j.seq += 1;
     if (!chosen) j.playing = false;
+    sweep(j);
+  }
+  /** Guests' YouTube finds leave the lists once played (or once nobody is waiting for them). */
+  function sweep(j: Jukebox) {
+    for (const m of JUKE_MODES) j.lists[m] = j.lists[m].filter((t) => !t.guest || (m === j.mode && (t.id === j.nowId || j.queue.includes(t.id))));
   }
   /** Keep "now" and "next" pointing at songs that still exist and can be played. */
   function tidy(j: Jukebox) {
@@ -105,6 +138,7 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
     if (j.nowId && !ok.some((t) => t.id === j.nowId)) { j.nextId = null; start(j); return; }
     if (!j.nowId && ok.length && j.playing) { start(j); return; }
     if (j.nowId) { j.nextId = pick(j, j.nowId, rng); if (j.nextId === j.nowId) j.nextId = null; }
+    sweep(j);
   }
 
   app.get('/api/jukebox/state', (_req, res) => { res.set('Cache-Control', 'no-store').json(state()); });
@@ -133,23 +167,87 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
     res.json({ ok: true });
   }));
 
+  /** Ask YouTube whether a video can be played here, and what it is called. */
+  async function lookUp(videoId: string): Promise<{ artist: string; title: string } | 'blocked' | 'missing'> {
+    const r = await doFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`,
+      { signal: AbortSignal.timeout(8000) });
+    if (r.status === 401 || r.status === 403) return 'blocked';
+    if (!r.ok) return 'missing';
+    const d = await r.json() as { title?: string; author_name?: string };
+    return splitTitle(String(d.title ?? videoId), String(d.author_name ?? ''));
+  }
+
+  // ---- finding any song on YouTube from a phone ----
+  const found = new Map<string, { at: number; songs: JukeFound[] }>();
+  let searching = 0;
+  app.get('/api/jukebox/search', wrap(async (req, res) => {
+    const q = String(req.query.q ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!db.jukebox.guests || !db.jukebox.anySong) throw new RuleError('Searching is switched off right now.', 403);
+    if (q.length < 2) { res.json({ songs: [] }); return; }
+    const key = q.toLowerCase();
+    const hit = found.get(key);
+    if (hit && now() - hit.at < 30 * 60_000) { res.json({ songs: hit.songs }); return; }
+    if (searching >= 6) throw new RuleError('The jukebox is busy. Try again in a moment.', 429);
+    searching += 1;
+    try {
+      const r = await doFetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000),
+        // "EgIQAQ==" asks for videos only (no channels or playlists).
+        body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'en', gl: 'GB' } }, query: q, params: 'EgIQAQ%3D%3D' }),
+      });
+      if (!r.ok) throw new Error(`YouTube said ${r.status}`);
+      const songs = readSearch(await r.json()).slice(0, 12);
+      if (found.size > 300) found.clear();
+      found.set(key, { at: now(), songs });
+      res.json({ songs });
+    } catch (e) {
+      if (e instanceof RuleError) throw e;
+      throw new RuleError('Could not reach YouTube. Try again.', 502);
+    } finally { searching -= 1; }
+  }));
+
   /** A guest picks a song from their phone: it joins the line behind anything already asked for. */
   app.post('/api/jukebox/request', wrap(async (req, res) => {
-    const id = String(req.body?.id ?? '');
     const phone = String(req.body?.phone ?? '').slice(0, 40);
     const name = String(req.body?.name ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
     if (!phone) throw new RuleError('Reload the page and try again.', 400);
-    let place = 0;
-    await change((j) => {
+    if (!name) throw new RuleError('Add your name first, so everyone knows whose pick it is.', 400);
+    /** Things that stop a pick whatever the song is. */
+    const allowed = (j: Jukebox) => {
       if (!j.guests) throw new RuleError('The jukebox is not taking requests right now.', 403);
-      const t = playable(j).find((x) => x.id === id);
-      if (!t) throw new RuleError('That song is not on the jukebox right now.', 404);
-      if (id === j.nowId) throw new RuleError('That one is playing right now!', 409);
-      if (j.queue.includes(id)) throw new RuleError('Someone has already picked that one. It is on its way.', 409);
       if (j.queue.length >= JUKE_QUEUE_MAX) throw new RuleError('The jukebox is full for now. Try again after a few songs.', 409);
       if (j.queue.filter((q) => phones.get(q) === phone).length >= JUKE_PER_PHONE) {
         throw new RuleError(`You have ${JUKE_PER_PHONE} songs waiting. Pick another when one has played.`, 409);
       }
+    };
+    // A song found on YouTube is looked up first (can it be played here, what is it called), then joins the list as a guest.
+    let fresh: JukeTrack | null = null;
+    let id = String(req.body?.id ?? '');
+    if (!id && req.body?.videoId !== undefined) {
+      const videoId = String(req.body.videoId);
+      if (!/^[\w-]{11}$/.test(videoId)) throw new RuleError('That is not a YouTube video.', 400);
+      if (!db.jukebox.anySong) throw new RuleError('Only songs on the jukebox list can be picked right now.', 403);
+      allowed(db.jukebox);
+      const m = db.jukebox.mode;
+      id = `${m[0]}-${videoId}`;
+      const have = db.jukebox.lists[m].find((t) => t.videoId === videoId);
+      if (have?.bad) throw new RuleError('That video would not play here. Try another version of the song.', 409);
+      if (!have) {
+        const info = await lookUp(videoId).catch(() => null);
+        if (info === null) throw new RuleError('Could not reach YouTube. Try again.', 502);
+        if (info === 'blocked') throw new RuleError('Its owner does not let that video play outside YouTube. Try another version of the song.', 409);
+        if (info === 'missing') throw new RuleError('YouTube does not have that video any more.', 404);
+        fresh = { id, videoId, ...info, guest: true };
+      } else id = have.id;
+    }
+    let place = 0;
+    await change((j) => {
+      allowed(j);
+      if (fresh && fresh.id[0] === j.mode[0] && !j.lists[j.mode].some((t) => t.id === fresh!.id)) j.lists[j.mode].push(fresh);
+      const t = playable(j).find((x) => x.id === id);
+      if (!t) throw new RuleError('That song is not on the jukebox right now.', 404);
+      if (id === j.nowId) throw new RuleError('That one is playing right now!', 409);
+      if (j.queue.includes(id)) throw new RuleError('Someone has already picked that one. It is on its way.', 409);
       j.queue.push(id);
       j.by[id] = name;
       phones.set(id, phone);
@@ -177,6 +275,7 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
   api.post('/jukebox/pause', wrap(async (_req, res) => { await change((j) => { j.playing = false; }); res.json(state()); }));
   api.post('/jukebox/skip', wrap(async (_req, res) => { await change((j) => { start(j); }); res.json(state()); }));
   api.post('/jukebox/guests', wrap(async (req, res) => { await change((j) => { j.guests = !!req.body?.on; }); res.json(state()); }));
+  api.post('/jukebox/anysong', wrap(async (req, res) => { await change((j) => { j.anySong = !!req.body?.on; }); res.json(state()); }));
   api.post('/jukebox/shuffle', wrap(async (req, res) => { await change((j) => { j.shuffle = !!req.body?.on; tidy(j); }); res.json(state()); }));
   api.post('/jukebox/volume', wrap(async (req, res) => {
     const v = Math.round(Number(req.body?.volume));

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import type { JukeState } from '../shared/types.ts';
+import type { JukeFound, JukeState } from '../shared/types.ts';
 import { createApp } from './app.ts';
 import { splitTitle, videoIdOf } from './jukebox.ts';
 import { DEFAULT_TRACKS } from './jukebox-songs.ts';
@@ -17,8 +17,20 @@ let token = '';
 let app: Awaited<ReturnType<typeof createApp>>;
 let server: ReturnType<Awaited<ReturnType<typeof createApp>>['app']['listen']>;
 const realFetch = globalThis.fetch;
+const searches: string[] = [];
 // A stand-in for YouTube's "what is this video" lookup.
 const yt = createServer((req, res) => {
+  if (req.url?.startsWith('/youtubei/v1/search')) {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      searches.push(String(JSON.parse(body).query));
+      const video = (videoId: string, title: string, length: string) => ({ videoRenderer: { videoId, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: 'Some Channel' }] }, lengthText: { simpleText: length } } });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ contents: { deep: [{ items: [video('FOUNDsong01', 'The Finders - Any Song (Official Video)', '3:21'), video('FOUNDlong02', 'Ten hours of rain', '10:00:00'), { channelRenderer: {} }, video('BLOCKEDvid3', 'The Blockers - No Entry', '4:00')] }] } }));
+    });
+    return;
+  }
   const id = /v%3D([\w-]{11})/.exec(req.url ?? '')?.[1] ?? '';
   if (id.startsWith('BLOCKED')) { res.statusCode = 401; res.end('Unauthorized'); return; }
   if (id.startsWith('MISSING')) { res.statusCode = 404; res.end('Not Found'); return; }
@@ -204,6 +216,46 @@ describe('the jukebox', () => {
     assert.equal(s.nextId, other.id);
     await call('POST', '/api/jukebox/play', {});
     await call('POST', '/api/jukebox/mode', { mode: 'party' });
+  });
+
+  it('lets a phone find and pick any song on YouTube, with a name', async () => {
+    const ask = (body: object) => call<{ place?: number; error?: string }>('POST', '/api/jukebox/request', body, false);
+    const find = (q: string) => call<{ songs: JukeFound[]; error?: string }>('GET', `/api/jukebox/search?q=${encodeURIComponent(q)}`, undefined, false);
+    let r = await find('any song');
+    assert.deepEqual(r.body.songs.map((s) => s.videoId), ['FOUNDsong01', 'BLOCKEDvid3'], 'the ten-hour video and the channel are left out');
+    assert.deepEqual(r.body.songs[0], { videoId: 'FOUNDsong01', length: '3:21', artist: 'The Finders', title: 'Any Song' });
+    await find('Any  Song');
+    assert.equal(searches.length, 1, 'the same search is not sent to YouTube twice');
+    assert.equal((await find('a')).body.songs.length, 0);
+
+    const before = await juke();
+    assert.equal((await ask({ videoId: 'FOUNDsong01', phone: 'phone-y', name: '   ' })).status, 400, 'a name is needed');
+    assert.equal((await ask({ id: before.lists.party.find((t) => t.id !== before.nowId && !before.queue.includes(t.id))!.id, phone: 'phone-y' })).status, 400);
+    assert.equal((await ask({ videoId: 'BLOCKEDvid3', phone: 'phone-y', name: 'Jo' })).status, 409);
+    assert.equal((await ask({ videoId: 'nope', phone: 'phone-y', name: 'Jo' })).status, 400);
+    const ok = await ask({ videoId: 'FOUNDsong01', phone: 'phone-y', name: 'Jo' });
+    assert.equal(ok.status, 200);
+    let s = await juke();
+    const guest = s.lists.party.find((t) => t.videoId === 'FOUNDsong01')!;
+    assert.equal(guest.guest, true);
+    assert.equal(guest.title, 'Song FOUNDsong01', 'named by YouTube, not by the phone');
+    assert.equal(s.by[guest.id], 'Jo');
+    assert.equal(s.queue.at(-1), guest.id);
+    assert.equal((await ask({ videoId: 'FOUNDsong01', phone: 'phone-x', name: 'Al' })).status, 409, 'already waiting');
+    assert.equal(s.lists.party.length, before.lists.party.length + 1);
+    // Play through to it, then past it: it leaves the list and shuffle never brings it back.
+    for (let i = 0; i < 40 && s.nowId !== guest.id; i++) { await call('POST', '/api/jukebox/ended', { seq: s.seq }, false); s = await juke(); }
+    assert.equal(s.nowId, guest.id);
+    assert.equal(s.nowBy, 'Jo');
+    await call('POST', '/api/jukebox/ended', { seq: s.seq }, false);
+    s = await juke();
+    assert.ok(!s.lists.party.some((t) => t.guest), 'gone once played');
+    assert.equal(s.lists.party.length, before.lists.party.length);
+
+    await call('POST', '/api/jukebox/anysong', { on: false });
+    assert.equal((await find('any song')).status, 403);
+    assert.equal((await ask({ videoId: 'FOUNDsong01', phone: 'phone-y', name: 'Jo' })).status, 403);
+    await call('POST', '/api/jukebox/anysong', { on: true });
   });
 
   it('removes a song, moving on if it was playing', async () => {
