@@ -148,7 +148,7 @@ function Pick() {
                 <li key={t.id} className={`pk-strip ${mine.includes(t.id) ? 'mine' : ''} ${fresh === t.id ? 'new' : ''}`}>
                   <span className="n">{i + 1}</span>
                   <span className="t"><strong>{t.title}</strong><span>{t.artist}</span></span>
-                  <span className="by">{mine.includes(t.id) ? 'Yours' : s.by[t.id] || 'A guest'}</span>
+                  <span className="by">{mine.includes(t.id) ? 'Yours' : t.id in s.by ? s.by[t.id] || 'A guest' : 'The host'}</span>
                 </li>
               ))}
             </ol>
