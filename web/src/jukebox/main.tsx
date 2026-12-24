@@ -12,7 +12,9 @@ import { type YTPlayer, youtube } from './youtube.ts';
 const W = 1920;
 const H = 1080;
 /** How long one song fades into the next. */
-const FADE = 6;
+const FADE = 12;
+/** YouTube shows the video's title over the first few seconds: the picture waits this long before it appears. */
+const TITLE_GONE = 5;
 const params = new URLSearchParams(location.search);
 const report = (what: 'ended' | 'failed', seq: number) =>
   fetch(`/api/jukebox/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq }) }).catch(() => undefined);
@@ -42,6 +44,7 @@ function Jukebox() {
   const loaded = useRef<number | null>(null); // the seq playing on the active player
   const reported = useRef<number | null>(null);
   const fade = useRef<{ from: number; started: number } | null>(null);
+  const reveal = useRef(false); // the new song's picture is still held back
   const live = useRef(state);
   live.current = state;
 
@@ -83,7 +86,9 @@ function Jukebox() {
       p.setVolume(first ? target : 0);
       p.loadVideoById(track.videoId);
       fade.current = first ? null : { from, started: performance.now() };
-      setFront(to);
+      // The old picture goes at once (before YouTube's end-of-video suggestions); the new one waits for its title to clear.
+      reveal.current = true;
+      setFront(-1);
       return;
     }
     if (!fade.current) cur.setVolume(target);
@@ -141,7 +146,8 @@ function Jukebox() {
       try {
         const [at, of] = [cur.getCurrentTime() || 0, cur.getDuration() || 0];
         setProgress((p) => (Math.abs(p.at - at) >= 0.9 || p.of !== of ? { at, of } : p));
-        if (s.playing && s.nextId && of > FADE * 4 && of - at <= FADE && cur.getPlayerState() === 1) tell('ended');
+        if (reveal.current && at >= TITLE_GONE && cur.getPlayerState() === 1) { reveal.current = false; setFront(active.current); }
+        if (s.playing && s.nextId && of > FADE * 3 && of - at <= FADE && cur.getPlayerState() === 1) tell('ended');
       } catch { /* not ready */ }
     }, 200);
     const nudge = setInterval(sync, 1500);
@@ -179,14 +185,22 @@ function Jukebox() {
 
         <div className="jb-screen">
           {holders.map((h, i) => <div key={i} className={`jb-video ${front === i ? 'front' : ''}`} ref={h} />)}
-          {(!playing || !started) && (
-            <div className="jb-idle">
-              <Slides photos={photos} />
-              <span className="jb-note">♪</span>
-              <strong>{!state ? 'Warming up…' : !list.length ? 'No songs yet' : now && !state.playing ? 'Paused' : 'Ready when you are'}</strong>
-              <small>{!list.length ? 'Add some in the jukebox controls' : state?.guests ? 'Scan the code and pick the first song' : 'Press play in the jukebox controls'}</small>
-            </div>
-          )}
+          {/* Always there: on top while nothing plays, and behind the videos as the card shown between songs. */}
+          <div className={`jb-idle ${playing && started ? 'under' : ''}`}>
+            <Slides photos={photos} />
+            <span className="jb-note">♪</span>
+            {playing && started ? (
+              <>
+                <strong>{now?.title}</strong>
+                <small>{now?.artist}{state?.nowBy ? ` · ${state.nowBy}'s pick` : ''}</small>
+              </>
+            ) : (
+              <>
+                <strong>{!state ? 'Warming up…' : !list.length ? 'No songs yet' : now && !state.playing ? 'Paused' : 'Ready when you are'}</strong>
+                <small>{!list.length ? 'Add some in the jukebox controls' : state?.guests ? 'Scan the code and pick the first song' : 'Press play in the jukebox controls'}</small>
+              </>
+            )}
+          </div>
         </div>
         <div className="jb-trim">
           <span className="mono">{playing && progress.of ? mmss(progress.at) : '0:00'}</span>

@@ -103,7 +103,10 @@ and the one up next on title strips underneath.
   a jukebox the host has paused stays paused. Switch **Phone requests** off in the controls to hide the code.
 - **Shuffle** fills the gaps between picks without repeating until most of the list has played. **Play next** and
   **Play now** in the controls jump the queue.
-- **Crossfade:** each song fades into the next over six seconds (sound and picture). Captions are switched off.
+- **Crossfade:** each song fades into the next over twelve seconds. Captions are switched off.
+- **Just the video:** YouTube's own furniture is kept off screen as far as possible. The picture is zoomed slightly so
+  the logo and edges are cropped, a new song's picture waits five seconds (showing its name on the jukebox's own card)
+  so YouTube's title has gone, and the old picture leaves before the end-of-video suggestions. Adverts cannot be hidden.
 - **Songs:** about fifty starter songs in each list. To add your own, paste YouTube video links, or a link to a
   whole playlist (Public or Unlisted), in the controls; the names come from YouTube. A video that will not play
   (removed, or blocked from other sites by its owner) is skipped, marked and not offered again.
