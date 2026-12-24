@@ -18,9 +18,17 @@ let app: Awaited<ReturnType<typeof createApp>>;
 let server: ReturnType<Awaited<ReturnType<typeof createApp>>['app']['listen']>;
 const realFetch = globalThis.fetch;
 const searches: string[] = [];
+let down = false;
+let pages = 0;
 // A stand-in for YouTube's "what is this video" lookup.
 const yt = createServer((req, res) => {
+  if (req.url?.startsWith('/results')) {
+    pages += 1;
+    res.end(`<html><script>var ytInitialData = ${JSON.stringify({ a: [{ videoWithContextRenderer: { videoId: 'PAGEsong004', headline: { runs: [{ text: 'The Pagers - From The Page' }] }, shortBylineText: { runs: [{ text: 'Pagers' }] }, lengthText: { runs: [{ text: '2:30' }] } } }] })};</script></html>`);
+    return;
+  }
   if (req.url?.startsWith('/youtubei/v1/search')) {
+    if (down) { res.statusCode = 429; res.end('Too many'); return; }
     let body = '';
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
@@ -251,6 +259,14 @@ describe('the jukebox', () => {
     s = await juke();
     assert.ok(!s.lists.party.some((t) => t.guest), 'gone once played');
     assert.equal(s.lists.party.length, before.lists.party.length);
+
+    // When YouTube refuses the quick way in, the search falls back to reading its results page.
+    down = true;
+    r = await find('another one');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.songs, [{ videoId: 'PAGEsong004', length: '2:30', artist: 'The Pagers', title: 'From The Page' }]);
+    assert.equal(pages, 1);
+    down = false;
 
     await call('POST', '/api/jukebox/anysong', { on: false });
     assert.equal((await find('any song')).status, 403);

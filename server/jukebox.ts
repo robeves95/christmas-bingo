@@ -62,14 +62,16 @@ export function readSearch(answer: unknown): JukeFound[] {
   const walk = (o: unknown, depth: number) => {
     if (!o || typeof o !== 'object' || depth > 40 || out.length >= 30) return;
     if (Array.isArray(o)) { for (const x of o) walk(x, depth + 1); return; }
-    const v = (o as { videoRenderer?: Record<string, unknown> }).videoRenderer;
+    // The same song comes in a few shapes, depending on which of YouTube's front ends answered.
+    const box = o as { videoRenderer?: Record<string, unknown>; videoWithContextRenderer?: Record<string, unknown>; compactVideoRenderer?: Record<string, unknown> };
+    const v = box.videoRenderer ?? box.videoWithContextRenderer ?? box.compactVideoRenderer;
     if (v) {
       const videoId = String(v.videoId ?? '');
       const length = text(v.lengthText);
       const parts = length.split(':').map(Number);
       const secs = parts.length && parts.every(Number.isFinite) ? parts.reduce((a, n) => a * 60 + n, 0) : 0;
       if (/^[\w-]{11}$/.test(videoId) && secs >= 45 && secs <= 720 && !out.some((s) => s.videoId === videoId)) {
-        out.push({ videoId, length, ...splitTitle(text(v.title).replace(/[\u0000-\u001f<>]/g, ' '), text(v.ownerText ?? v.longBylineText)) });
+        out.push({ videoId, length, ...splitTitle(text(v.title ?? v.headline).replace(/[\u0000-\u001f<>]/g, ' '), text(v.ownerText ?? v.longBylineText ?? v.shortBylineText)) });
       }
       return;
     }
@@ -190,13 +192,41 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
     if (searching >= 6) throw new RuleError('The jukebox is busy. Try again in a moment.', 429);
     searching += 1;
     try {
-      const r = await doFetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000),
-        // "EgIQAQ==" asks for videos only (no channels or playlists).
-        body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'en', gl: 'GB' } }, query: q, params: 'EgIQAQ%3D%3D' }),
-      });
-      if (!r.ok) throw new Error(`YouTube said ${r.status}`);
-      const songs = readSearch(await r.json()).slice(0, 12);
+      // Three ways in, tried in turn: YouTube sometimes refuses one of them from a cloud server.
+      const ask = (clientName: string, clientVersion: string, agent: string) => async () => {
+        const r = await doFetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+          method: 'POST', signal: AbortSignal.timeout(7000),
+          headers: { 'Content-Type': 'application/json', 'User-Agent': agent, 'Accept-Language': 'en-GB,en;q=0.9', Origin: 'https://www.youtube.com', 'X-Youtube-Client-Version': clientVersion },
+          // "EgIQAQ==" asks for videos only (no channels or playlists).
+          body: JSON.stringify({ context: { client: { clientName, clientVersion, hl: 'en', gl: 'GB' } }, query: q, params: 'EgIQAQ%3D%3D' }),
+        });
+        if (!r.ok) throw new Error(`${clientName} ${r.status}`);
+        return readSearch(await r.json());
+      };
+      const desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+      const phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+      const page = async () => {
+        const r = await doFetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D&hl=en&gl=GB`, {
+          signal: AbortSignal.timeout(9000), headers: { 'User-Agent': desktop, 'Accept-Language': 'en-GB,en;q=0.9', Cookie: 'SOCS=CAI; CONSENT=YES+1' },
+        });
+        if (!r.ok) throw new Error(`page ${r.status}`);
+        const html = await r.text();
+        const at = html.indexOf('ytInitialData = ');
+        const end = at < 0 ? -1 : html.indexOf(';</script>', at);
+        if (end < 0) throw new Error(`page had no results (${html.length} bytes)`);
+        return readSearch(JSON.parse(html.slice(at + 16, end)));
+      };
+      let songs: JukeFound[] = [];
+      const why: string[] = [];
+      for (const way of [ask('WEB', '2.20241201.00.00', desktop), ask('MWEB', '2.20241201.00.00', phone), page]) {
+        try { songs = (await way()).slice(0, 12); if (songs.length) break; why.push('empty'); }
+        catch (e) { why.push(String((e as Error).message).slice(0, 60)); }
+      }
+      if (!songs.length && why.some((w) => w !== 'empty')) {
+        console.warn(`jukebox search failed for "${q}": ${why.join('; ')}`);
+        res.status(502).json({ error: 'Could not reach YouTube. Try again.', detail: why.join('; ') });
+        return;
+      }
       if (found.size > 300) found.clear();
       found.set(key, { at: now(), songs });
       res.json({ songs });
