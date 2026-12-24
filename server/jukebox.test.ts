@@ -144,6 +144,68 @@ describe('the jukebox', () => {
     assert.deepEqual(added.map((t) => [t.videoId, t.artist, t.title]), [['AAAAAAAAAA1', 'The Testers', 'Song AAAAAAAAAA1'], ['AAAAAAAAAA2', 'The Testers', 'Song AAAAAAAAAA2']]);
   });
 
+  it('lets phones pick songs, a few each, and shows whose pick it is', async () => {
+    const ask = (id: string, phone: string, name = 'Nan') => call<{ place?: number; error?: string }>('POST', '/api/jukebox/request', { id, name, phone }, false);
+    let s = await juke();
+    const free = s.lists.party.filter((t) => t.id !== s.nowId && !t.bad);
+    assert.equal((await ask(free[0].id, 'phone-a')).body.place, 1);
+    assert.equal((await ask(free[0].id, 'phone-b')).status, 409, 'already picked');
+    assert.equal((await ask(s.nowId!, 'phone-b')).status, 409, 'playing now');
+    assert.equal((await ask(free[1].id, 'phone-a')).body.place, 2);
+    assert.equal((await ask(free[2].id, 'phone-a')).body.place, 3);
+    assert.equal((await ask(free[3].id, 'phone-a')).status, 409, 'three waiting is the most for one phone');
+    assert.equal((await ask(free[3].id, 'phone-b', '  <b>Grandad</b>  ')).body.place, 4);
+    s = await juke();
+    assert.equal(s.nextId, free[0].id);
+    assert.equal(s.by[free[0].id], 'Nan');
+    assert.equal(s.by[free[3].id], 'b Grandad /b');
+    assert.ok(!JSON.stringify(s).includes('phone-a'), 'phone ids stay private');
+    await call('POST', '/api/jukebox/ended', { seq: s.seq }, false);
+    s = await juke();
+    assert.equal(s.nowId, free[0].id);
+    assert.equal(s.nowBy, 'Nan');
+    assert.equal(s.nextId, free[1].id);
+    assert.equal((await ask(free[4].id, 'phone-a')).body.place, 4, 'one played, so one more is allowed');
+    await call('POST', '/api/jukebox/guests', { on: false });
+    assert.equal((await ask(free[5].id, 'phone-c')).status, 403);
+    await call('POST', '/api/jukebox/guests', { on: true });
+  });
+
+  it('keeps the host\'s pictures', async () => {
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(300)]);
+    const up = await realFetch(`${base}/api/jukebox/photo`, { method: 'POST', headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${token}` }, body: png });
+    assert.equal(up.status, 200);
+    const s = await juke();
+    assert.equal(s.photos.length, 1);
+    const got = await realFetch(`${base}/api/jukebox/photo/${s.photos[0].id}`);
+    assert.equal(got.status, 200);
+    assert.equal((await got.arrayBuffer()).byteLength, png.length);
+    assert.equal((await realFetch(`${base}/api/jukebox/photo`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png })).status, 401);
+    await call('POST', '/api/jukebox/photo/remove', { id: s.photos[0].id });
+    assert.equal((await juke()).photos.length, 0);
+  });
+
+  it('starts up when a phone picks the first song, but not if the host paused one', async () => {
+    await call('POST', '/api/jukebox/pause', {});
+    let s = (await call('POST', '/api/jukebox/mode', { mode: 'dinner' })).body;
+    assert.equal(s.nowId, null);
+    assert.equal(s.playing, false);
+    const first = s.lists.dinner.find((t) => !t.bad)!;
+    await call('POST', '/api/jukebox/request', { id: first.id, name: 'Jo', phone: 'phone-z' }, false);
+    s = await juke();
+    assert.equal(s.playing, true);
+    assert.equal(s.nowId, first.id);
+    assert.equal(s.nowBy, 'Jo');
+    await call('POST', '/api/jukebox/pause', {});
+    const other = s.lists.dinner.find((t) => !t.bad && t.id !== first.id)!;
+    await call('POST', '/api/jukebox/request', { id: other.id, name: 'Jo', phone: 'phone-z' }, false);
+    s = await juke();
+    assert.equal(s.playing, false, 'a paused jukebox stays paused');
+    assert.equal(s.nextId, other.id);
+    await call('POST', '/api/jukebox/play', {});
+    await call('POST', '/api/jukebox/mode', { mode: 'party' });
+  });
+
   it('removes a song, moving on if it was playing', async () => {
     let s = await juke();
     const playing = s.nowId!;

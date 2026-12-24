@@ -1,13 +1,14 @@
 // Christmas Day jukebox: two playlists of YouTube videos (dinner and party), one TV that plays them.
-import type { Request, RequestHandler, Response, Router } from 'express';
-import { JUKE_MODES, type JukeMode, type JukeState, type JukeTrack, type Jukebox } from '../shared/types.ts';
+import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
+import { JUKE_MODES, JUKE_PER_PHONE, JUKE_QUEUE_MAX, type JukeMode, type JukeState, type JukeTrack, type Jukebox } from '../shared/types.ts';
 import { RuleError, type DB } from './engine.ts';
 import { DEFAULT_TRACKS } from './jukebox-songs.ts';
-import type { Store } from './store/types.ts';
+import type { MediaStore, Store } from './store/types.ts';
 
 interface Deps {
   db: DB;
   store: Store;
+  media: MediaStore;
   now: () => number;
   rng: () => number;
   mutate<T>(fn: () => Promise<T> | T): Promise<T>;
@@ -21,7 +22,7 @@ export function defaultJukebox(): Jukebox {
   for (const mode of JUKE_MODES) {
     lists[mode] = DEFAULT_TRACKS[mode].map(([videoId, artist, title]) => ({ id: `${mode[0]}-${videoId}`, videoId, artist, title }));
   }
-  return { mode: 'dinner', lists, volume: { dinner: 35, party: 90 }, shuffle: true, playing: false, nowId: null, nextId: null, queue: [], recent: [], seq: 0 };
+  return { mode: 'dinner', lists, volume: { dinner: 35, party: 90 }, shuffle: true, playing: false, nowId: null, nextId: null, queue: [], recent: [], seq: 0, guests: true, by: {}, nowBy: null, photos: [] };
 }
 
 /** The 11-character video id in a YouTube link (or a bare id), or null. */
@@ -72,8 +73,10 @@ function pick(j: Jukebox, after: string | null, rng: () => number): string | nul
   return from[Math.floor(rng() * from.length)].id;
 }
 
-export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mutate, wrap, sse, fetch: doFetch = fetch }: Deps) {
+export function mountJukebox(app: Router, api: Router, { db, store, media, now, rng, mutate, wrap, sse, fetch: doFetch = fetch }: Deps) {
   const clients = new Set<Response>();
+  /** Which phone asked for each waiting song (kept off the public state). */
+  const phones = new Map<string, string>();
   const state = (): JukeState => ({ ...db.jukebox, serverTime: now() });
   const push = () => {
     const payload = JSON.stringify(state());
@@ -87,6 +90,8 @@ export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mu
     const chosen = (id && ok.find((t) => t.id === id)?.id) || (j.nextId && ok.find((t) => t.id === j.nextId)?.id) || pick(j, j.nowId, rng);
     j.queue = j.queue.filter((q) => q !== chosen);
     j.nowId = chosen ?? null;
+    j.nowBy = chosen && chosen in j.by ? j.by[chosen] : null;
+    if (chosen) { delete j.by[chosen]; phones.delete(chosen); }
     if (chosen) j.recent = [chosen, ...j.recent.filter((r) => r !== chosen)].slice(0, 200);
     j.nextId = chosen ? pick(j, chosen, rng) : null;
     if (j.nextId === j.nowId) j.nextId = null;
@@ -96,6 +101,7 @@ export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mu
   /** Keep "now" and "next" pointing at songs that still exist and can be played. */
   function tidy(j: Jukebox) {
     const ok = playable(j);
+    for (const id of Object.keys(j.by)) if (!j.queue.includes(id)) { delete j.by[id]; phones.delete(id); }
     if (j.nowId && !ok.some((t) => t.id === j.nowId)) { j.nextId = null; start(j); return; }
     if (!j.nowId && ok.length && j.playing) { start(j); return; }
     if (j.nowId) { j.nextId = pick(j, j.nowId, rng); if (j.nextId === j.nowId) j.nextId = null; }
@@ -127,11 +133,37 @@ export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mu
     res.json({ ok: true });
   }));
 
+  /** A guest picks a song from their phone: it joins the line behind anything already asked for. */
+  app.post('/api/jukebox/request', wrap(async (req, res) => {
+    const id = String(req.body?.id ?? '');
+    const phone = String(req.body?.phone ?? '').slice(0, 40);
+    const name = String(req.body?.name ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!phone) throw new RuleError('Reload the page and try again.', 400);
+    let place = 0;
+    await change((j) => {
+      if (!j.guests) throw new RuleError('The jukebox is not taking requests right now.', 403);
+      const t = playable(j).find((x) => x.id === id);
+      if (!t) throw new RuleError('That song is not on the jukebox right now.', 404);
+      if (id === j.nowId) throw new RuleError('That one is playing right now!', 409);
+      if (j.queue.includes(id)) throw new RuleError('Someone has already picked that one. It is on its way.', 409);
+      if (j.queue.length >= JUKE_QUEUE_MAX) throw new RuleError('The jukebox is full for now. Try again after a few songs.', 409);
+      if (j.queue.filter((q) => phones.get(q) === phone).length >= JUKE_PER_PHONE) {
+        throw new RuleError(`You have ${JUKE_PER_PHONE} songs waiting. Pick another when one has played.`, 409);
+      }
+      j.queue.push(id);
+      j.by[id] = name;
+      phones.set(id, phone);
+      if (!j.playing && !j.nowId) { j.playing = true; start(j); } else tidy(j);
+      place = j.queue.indexOf(id) + 1;
+    });
+    res.json({ ok: true, place });
+  }));
+
   const mode = (v: unknown): JukeMode => { if (v !== 'dinner' && v !== 'party') throw new RuleError('Pick dinner or party.', 400); return v; };
 
   api.post('/jukebox/mode', wrap(async (req, res) => {
     const m = mode(req.body?.mode);
-    await change((j) => { if (j.mode === m) return; j.mode = m; j.queue = []; j.nowId = null; j.nextId = null; start(j); });
+    await change((j) => { if (j.mode === m) return; j.mode = m; j.queue = []; j.by = {}; phones.clear(); j.nowId = null; j.nextId = null; j.nowBy = null; if (j.playing) start(j); else j.seq += 1; });
     res.json(state());
   }));
   api.post('/jukebox/play', wrap(async (_req, res) => {
@@ -144,6 +176,7 @@ export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mu
   }));
   api.post('/jukebox/pause', wrap(async (_req, res) => { await change((j) => { j.playing = false; }); res.json(state()); }));
   api.post('/jukebox/skip', wrap(async (_req, res) => { await change((j) => { start(j); }); res.json(state()); }));
+  api.post('/jukebox/guests', wrap(async (req, res) => { await change((j) => { j.guests = !!req.body?.on; }); res.json(state()); }));
   api.post('/jukebox/shuffle', wrap(async (req, res) => { await change((j) => { j.shuffle = !!req.body?.on; tidy(j); }); res.json(state()); }));
   api.post('/jukebox/volume', wrap(async (req, res) => {
     const v = Math.round(Number(req.body?.volume));
@@ -233,6 +266,31 @@ export function mountJukebox(app: Router, api: Router, { db, store, now, rng, mu
     });
     res.json(state());
   }));
+  // ---- the host's pictures ----
+  app.get('/api/jukebox/photo/:id', wrap(async (req, res) => {
+    const p = db.jukebox.photos.find((x) => x.id === req.params.id);
+    if (!p) { res.status(404).json({ error: 'Not found.' }); return; }
+    res.set('Cache-Control', 'private, max-age=300').redirect(302, await media.playbackUrl(p.path));
+  }));
+  api.post('/jukebox/photo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '8mb' }), wrap(async (req, res) => {
+    const data = req.body as Buffer;
+    const type = String(req.get('content-type') ?? '').split(';')[0];
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as Record<string, string>)[type];
+    if (!ext || !Buffer.isBuffer(data) || data.length < 100) throw new RuleError('That needs to be a JPEG, PNG or WebP picture.', 400);
+    if (db.jukebox.photos.length >= 8) throw new RuleError('Eight pictures is the most. Remove one first.', 409);
+    const id = `p${now().toString(36)}${Math.floor(rng() * 1e6).toString(36)}`;
+    const path = `jukebox/${id}.${ext}`;
+    await media.putObject(path, data, type);
+    await change((j) => { j.photos.push({ id, path }); });
+    res.json(state());
+  }));
+  api.post('/jukebox/photo/remove', wrap(async (req, res) => {
+    const id = String(req.body?.id ?? '');
+    const p = db.jukebox.photos.find((x) => x.id === id);
+    if (p) { await media.remove(p.path).catch(() => undefined); await change((j) => { j.photos = j.photos.filter((x) => x.id !== id); }); }
+    res.json(state());
+  }));
+
   /** Put the starter songs back (keeps anything added since). */
   api.post('/jukebox/defaults', wrap(async (req, res) => {
     const m = mode(req.body?.mode);

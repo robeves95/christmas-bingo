@@ -1,7 +1,7 @@
 // The night: which game the one main screen is showing, and the schedule it shows in between.
 import type { Request, RequestHandler, Response, Router } from 'express';
 import type { Night, NightApp, NightItem, NightState } from '../shared/types.ts';
-import { RuleError, type DB } from './engine.ts';
+import { JUKEBOX_APP, RuleError, type DB } from './engine.ts';
 import type { Store } from './store/types.ts';
 
 interface Deps {
@@ -34,6 +34,12 @@ export function mountNight(app: Router, api: Router, { db, store, now, mutate, w
     const payload = JSON.stringify(state());
     for (const res of clients) res.write(`event: night\ndata: ${payload}\n\n`);
   };
+  // A night saved before the jukebox existed gets it added, once.
+  if ((db.night.v ?? 1) < 2) {
+    if (!db.night.apps.some((a) => a.key === 'jukebox')) db.night.apps.push({ ...JUKEBOX_APP });
+    db.night.v = 2;
+    void store.saveNight(db.night).catch(() => undefined);
+  }
   const change = (fn: (n: Night) => void) => mutate(async () => { fn(db.night); await store.saveNight(db.night); }).then(push);
 
   app.get('/api/night/state', (_req, res) => { res.set('Cache-Control', 'no-store').json(state()); });

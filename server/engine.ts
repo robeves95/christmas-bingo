@@ -85,6 +85,11 @@ export function emptyDB(): DB {
 const site = (sub: string, emoji: string, name: string) => ({
   key: sub, name, emoji, display: `https://${sub}.fordycechristmas.app/display`, admin: `https://${sub}.fordycechristmas.app/admin`,
 });
+/** The jukebox lives inside this app, so it is reached on the Bingo address. */
+export const JUKEBOX_APP = {
+  key: 'jukebox', name: 'Jukebox', emoji: '🎶',
+  display: 'https://bingo.fordycechristmas.app/jukebox', admin: 'https://bingo.fordycechristmas.app/jukebox/admin',
+};
 export function defaultNight(): Night {
   return {
     title: 'Fordyce Christmas Night',
@@ -94,6 +99,7 @@ export function defaultNight(): Night {
       site('traitors', '🗡️', 'The Traitors'),
       site('bingo', '🎱', 'Bongo Bingo'),
       site('karaoke', '🎤', 'Karaoke'),
+      JUKEBOX_APP,
     ],
     schedule: [
       { id: 'n1', time: '7:00', title: 'Race Night', note: 'Pick your horse at the till', app: 'races' },
@@ -101,7 +107,7 @@ export function defaultNight(): Night {
       { id: 'n3', time: '9:00', title: 'Bongo Bingo', note: 'Phones out, eyes down', app: 'bingo' },
       { id: 'n4', time: '10:00', title: 'Karaoke', note: 'Scan the code and pick your song', app: 'karaoke' },
     ],
-    showing: 'home', currentItem: null, seq: 0, changedAt: 0,
+    showing: 'home', currentItem: null, seq: 0, changedAt: 0, v: 2,
   };
 }
 

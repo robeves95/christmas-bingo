@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JUKE_LABEL, JUKE_MODES, type JukeMode, type JukeState } from '../../../shared/types.ts';
-import { api, setUnauthorizedHandler, token } from '../shared/api.ts';
+import '@fontsource/pacifico/latin-400.css';
+import { api, apiBytes, setUnauthorizedHandler, token } from '../shared/api.ts';
 import '../shared/base.css';
 import { useFeed } from '../shared/live.ts';
 import './jukebox.css';
@@ -28,7 +29,7 @@ function Login({ onDone }: { onDone: () => void }) {
       try { token.set((await api<{ token: string }>('POST', '/auth/login', { password: pw })).token); onDone(); }
       catch (e2) { setErr((e2 as Error).message); }
     }}>
-      <h2>Christmas Jukebox</h2>
+      <h2>The Fordyce Jukebox</h2>
       <p className="ja-help">Use the Bongo Bingo admin password.</p>
       <input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" placeholder="Password" />
       {err && <div className="ja-msg err">{err}</div>}
@@ -74,7 +75,7 @@ function Controls({ onLogout }: { onLogout: () => void }) {
   return (
     <div className="ja-page">
       <header className="ja-head">
-        <h1>Christmas Jukebox</h1>
+        <h1>The Fordyce Jukebox</h1>
         <div className="ja-row">
           <a className="ja-btn sm" href={tvPage} target="_blank" rel="noreferrer">Open the TV page</a>
           <button className="ja-btn sm" onClick={onLogout}>Log out</button>
@@ -111,10 +112,28 @@ function Controls({ onLogout }: { onLogout: () => void }) {
           </label>
         </div>
         {msg && <p className={`ja-msg ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</p>}
+        <div className="ja-row" style={{ marginTop: 12 }}>
+          <button className={`ja-btn ${s.guests ? 'on' : ''}`} disabled={busy} onClick={() => post('guests', { on: !s.guests })}>📱 Phone requests {s.guests ? 'on' : 'off'}</button>
+          <span className="ja-help" style={{ margin: 0 }}>{s.guests ? 'The TV shows a code to scan. Each phone can have three songs waiting.' : 'The code is hidden and phones cannot pick.'}</span>
+        </div>
+        {s.queue.length > 0 && (
+          <div className="ja-queue">
+            {s.queue.map((id, i) => {
+              const t = list.find((x) => x.id === id);
+              return t && (
+                <div key={id}>
+                  <span>{i + 1}. <strong>{t.title}</strong> {id in s.by && <em>· {s.by[id] || 'a guest'}</em>}</span>
+                  <button className="ja-btn sm" disabled={busy} onClick={() => post('unqueue', { id })}>✕</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <Songs s={s} busy={busy} post={post} run={run} />
       <Add s={s} />
+      <Photos s={s} />
     </div>
   );
 }
@@ -211,6 +230,34 @@ function Add({ s }: { s: JukeState }) {
       </div>
       {msg && <p className={`ja-msg ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</p>}
       <div className="ja-hidden" ref={holder} />
+    </section>
+  );
+}
+
+function Photos({ s }: { s: JukeState }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const send = async (files: FileList | null) => {
+    setBusy(true); setErr('');
+    try { for (const f of Array.from(files ?? [])) await apiBytes('POST', '/jukebox/photo', f, f.type); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <section className="ja-card">
+      <h2>Pictures</h2>
+      <p className="ja-help">Shown on the jukebox's screen between songs, and softly behind the cabinet. JPEG, PNG or WebP, up to eight.</p>
+      <div className="ja-photos">
+        {s.photos.map((p) => (
+          <figure key={p.id}>
+            <img src={`/api/jukebox/photo/${p.id}`} alt="" />
+            <button className="ja-btn sm" disabled={busy} onClick={() => api('POST', '/jukebox/photo/remove', { id: p.id }).catch((e) => setErr((e as Error).message))}>✕</button>
+          </figure>
+        ))}
+      </div>
+      <label className="ja-btn">{busy ? 'Sending…' : 'Add pictures'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy} onChange={(e) => { void send(e.target.files); e.target.value = ''; }} />
+      </label>
+      {err && <p className="ja-msg err">{err}</p>}
     </section>
   );
 }

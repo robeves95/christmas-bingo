@@ -46,7 +46,7 @@ describe('the night', () => {
   it('starts on the schedule with the four games', async () => {
     const n = await night();
     assert.equal(n.showing, 'home');
-    assert.deepEqual(n.apps.map((a) => a.key), ['races', 'traitors', 'bingo', 'karaoke']);
+    assert.deepEqual(n.apps.map((a) => a.key), ['races', 'traitors', 'bingo', 'karaoke', 'jukebox']);
     assert.equal(n.schedule.length, 4);
     assert.equal(n.currentItem, null);
   });
@@ -113,7 +113,7 @@ describe('the night', () => {
     assert.equal(m.schedule.at(-1)!.app, null, 'a game that does not exist is dropped from the line');
     const bad = await call('PUT', '/api/night', { apps: [{ ...n.apps[0], display: 'javascript:alert(1)' }] });
     assert.equal(bad.status, 400);
-    assert.equal((await night()).apps.length, 4);
+    assert.equal((await night()).apps.length, 5);
   });
 
   it('goes back to the schedule if the game on the TV is removed, and survives a restart', async () => {
@@ -125,6 +125,6 @@ describe('the night', () => {
     await start();
     const again = await night();
     assert.equal(again.title, 'Our Night');
-    assert.equal(again.apps.length, 3);
+    assert.equal(again.apps.length, 4, 'the removed game stays removed');
   });
 });
