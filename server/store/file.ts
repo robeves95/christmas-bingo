@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Config, HostSettings, Meta, Round, Song, Ticket, Night } from '../../shared/types.ts';
+import type { Config, HostSettings, Meta, Round, Song, Ticket, Night, Jukebox } from '../../shared/types.ts';
 import { emptyDB, type DB, type Secrets } from '../engine.ts';
 import type { MediaStore, Store } from './types.ts';
 
@@ -26,6 +26,7 @@ export class FileStore implements Store {
         host: { ...base.host, ...saved.host },
         secrets: { ...base.secrets, ...saved.secrets },
         night: { ...base.night, ...saved.night },
+        jukebox: { ...base.jukebox, ...saved.jukebox },
       };
     } catch {
       this.db = emptyDB();
@@ -49,6 +50,7 @@ export class FileStore implements Store {
   async saveMeta(m: Meta) { this.db.meta = structuredClone(m); await this.flush(); }
   async saveHost(h: HostSettings) { this.db.host = structuredClone(h); await this.flush(); }
   async saveSecrets(s: Secrets) { this.db.secrets = structuredClone(s); await this.flush(); }
+  async saveJukebox(j: Jukebox) { this.db.jukebox = structuredClone(j); await this.flush(); }
   async saveNight(n: Night) { this.db.night = structuredClone(n); await this.flush(); }
   async saveSongs(songs: Song[]) { this.db.songs = structuredClone(songs); await this.flush(); }
   async saveRound(r: Round) {

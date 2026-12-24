@@ -17,7 +17,9 @@ SERVICE="${SERVICE:-bongo-bingo}"
 DOMAIN="${DOMAIN-bingo.fordycechristmas.app}"
 # The whole night's main screen and host panel: the same service under a second name.
 NIGHT_DOMAIN="${NIGHT_DOMAIN-night.fordycechristmas.app}"
-[ -z "$DOMAIN" ] && NIGHT_DOMAIN=""
+# The Christmas Day jukebox, the same way.
+JUKEBOX_DOMAIN="${JUKEBOX_DOMAIN-jukebox.fordycechristmas.app}"
+[ -z "$DOMAIN" ] && NIGHT_DOMAIN="" && JUKEBOX_DOMAIN=""
 BUCKET="${BUCKET:-${PROJECT}-bongo-bingo}"
 SA_NAME="${SA_NAME:-bongo-bingo-run}"
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
@@ -133,7 +135,7 @@ map_domain() {
   echo "      gcloud beta run domain-mappings describe --domain $DOMAIN --region $REGION --project $PROJECT"
 }
 if [ -z "${DEPLOY_ONLY:-}" ]; then
-  for d in $DOMAIN $NIGHT_DOMAIN; do map_domain "$d"; done
+  for d in $DOMAIN $NIGHT_DOMAIN $JUKEBOX_DOMAIN; do map_domain "$d"; done
 fi
 
 SITE="$URL"; [ -n "$DOMAIN" ] && SITE="https://$DOMAIN"
@@ -143,6 +145,12 @@ if [ -n "$NIGHT_DOMAIN" ]; then
   echo "The night:"
   echo "  Main screen: https://$NIGHT_DOMAIN        (open once on the TV)"
   echo "  Host panel : https://$NIGHT_DOMAIN/admin"
+fi
+if [ -n "$JUKEBOX_DOMAIN" ]; then
+  echo
+  echo "The jukebox:"
+  echo "  TV       : https://$JUKEBOX_DOMAIN        (open once on the TV)"
+  echo "  Controls : https://$JUKEBOX_DOMAIN/admin"
 fi
 echo "Bongo Bingo is live:"
 echo "  Players    : $SITE   (the ticket QR codes open $SITE/t/<code>)"

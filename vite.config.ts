@@ -17,6 +17,8 @@ export default defineConfig({
         admin: resolve(import.meta.dirname, 'web/admin/index.html'),
         play: resolve(import.meta.dirname, 'web/play/index.html'),
         night: resolve(import.meta.dirname, 'web/night/index.html'),
+        jukebox: resolve(import.meta.dirname, 'web/jukebox/index.html'),
+        jukeboxAdmin: resolve(import.meta.dirname, 'web/jukebox/admin/index.html'),
         nightAdmin: resolve(import.meta.dirname, 'web/night/admin/index.html'),
       },
     },

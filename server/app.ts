@@ -18,6 +18,7 @@ import {
   avatarStatus, checkKey, clipStatus, draftCall, draftFalseCall, draftFinale, draftRoundIntro, draftWelcome, listVoices,
   MODELS, draftWinner, nameText, speak, winnerLine,
 } from './host.ts';
+import { mountJukebox } from './jukebox.ts';
 import { mountNight } from './night.ts';
 import { LocalMediaStore } from './store/file.ts';
 import type { MediaStore, Store } from './store/types.ts';
@@ -917,6 +918,7 @@ export async function createApp(opts: AppOptions) {
   }));
 
   mountNight(app, api, { db, store, now, mutate, wrap, sse });
+  mountJukebox(app, api, { db, store, now, rng, mutate, wrap, sse });
 
   app.use('/api', api);
 
@@ -936,14 +938,20 @@ export async function createApp(opts: AppOptions) {
       res.set('Cache-Control', 'no-cache').sendFile(path.join(web, name, 'index.html'));
     };
     app.get(['/display', '/display/'], page('display'));
-    // On the night's own address (night.<domain>) the main screen is the front page and /admin is the host panel.
-    const nightHost = (req: Request) => req.hostname.startsWith('night.');
-    const either = (night: string, usual: string) => (req: Request, res: Response) => page(nightHost(req) ? night : usual)(req, res);
-    app.get(['/admin', '/admin/'], either(path.join('night', 'admin'), 'admin'));
+    // The night and the jukebox have addresses of their own (night.<domain>, jukebox.<domain>): there the TV page
+    // is the front page and /admin is its control panel.
+    const own = (req: Request) => (['night', 'jukebox'] as const).find((n) => req.hostname.startsWith(`${n}.`));
+    const either = (sub: string, usual: string) => (req: Request, res: Response) => {
+      const o = own(req);
+      page(o ? path.join(o, sub) : usual)(req, res);
+    };
+    app.get(['/admin', '/admin/'], either('admin', 'admin'));
     app.get(['/night', '/night/'], page('night'));
     app.get(['/night/admin', '/night/admin/'], page(path.join('night', 'admin')));
+    app.get(['/jukebox', '/jukebox/'], page('jukebox'));
+    app.get(['/jukebox/admin', '/jukebox/admin/'], page(path.join('jukebox', 'admin')));
     app.get(['/t/:code', '/play', '/play/'], page('play'));
-    app.get('/', either('night', '.'));
+    app.get('/', either('.', '.'));
   }
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found.' }); });
