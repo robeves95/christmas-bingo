@@ -58,9 +58,12 @@ html, body, #root { height: 100%; overflow: hidden; background: #05020A; }
 /* The screen */
 .jb-screen { position: absolute; left: 50%; top: 356px; width: 832px; height: 468px; transform: translateX(-50%); background: #000; border-radius: 30px; z-index: 5;
   border: 12px solid #eef0f4; box-shadow: 0 0 0 4px #7c828c, 0 0 0 14px #1a1016, 0 0 0 18px var(--c), 0 0 70px 8px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 40px #000; overflow: hidden; }
-.jb-video { position: absolute; inset: 0; opacity: 0; transition: opacity 5s ease-in-out; pointer-events: none; }
+.jb-video { position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 2.5s ease-in-out; pointer-events: none; overflow: hidden; }
 .jb-video.front { opacity: 1; }
-.jb-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Zoomed a little, so YouTube's own logo and edge furniture fall outside the screen. */
+.jb-video iframe { position: absolute; inset: -8%; width: 116%; height: 116%; border: 0; }
+.jb-idle.under { z-index: 0; padding: 0 60px; }
+.jb-idle.under strong { line-height: 1.1; }
 .jb-idle { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
   background: radial-gradient(circle at 50% 45%, #3a0f1c, #07030A 75%); }
 .jb-idle > * { position: relative; z-index: 1; text-shadow: 0 2px 12px #000, 0 0 30px #000; }
