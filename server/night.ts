@@ -1,6 +1,6 @@
 // The night: which game the one main screen is showing, and the schedule it shows in between.
 import type { Request, RequestHandler, Response, Router } from 'express';
-import type { Night, NightApp, NightItem, NightState } from '../shared/types.ts';
+import type { Night, NightApp, NightCheck, NightItem, NightState } from '../shared/types.ts';
 import { JUKEBOX_APP, RuleError, type DB } from './engine.ts';
 import type { Store } from './store/types.ts';
 
@@ -12,7 +12,12 @@ interface Deps {
   mutate<T>(fn: () => Promise<T> | T): Promise<T>;
   wrap(fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler;
   sse(res: Response): void;
+  soundCheck(): Promise<Pick<NightCheck, 'songs' | 'calls'>>;
+  fetch?: typeof fetch;
 }
+
+/** How often every game is visited while the main screen is open. A game left alone falls asleep after about 15 minutes. */
+const VISIT_EVERY = 4 * 60_000;
 
 const text = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 /** Only ordinary web addresses: this is put in an iframe on the TV. */
@@ -27,7 +32,7 @@ function address(v: unknown): string {
 }
 
 /** Public routes go on `app`, admin ones on `api` (already behind the password). */
-export function mountNight(app: Router, api: Router, { db, store, now, mutate, wrap, sse }: Deps) {
+export function mountNight(app: Router, api: Router, { db, store, now, mutate, wrap, sse, soundCheck, fetch: doFetch = fetch }: Deps) {
   const clients = new Set<Response>();
   const state = (): NightState => ({ ...db.night, serverTime: now() });
   const push = () => {
@@ -43,14 +48,52 @@ export function mountNight(app: Router, api: Router, { db, store, now, mutate, w
   }
   const change = (fn: (n: Night) => void) => mutate(async () => { fn(db.night); await store.saveNight(db.night); }).then(push);
 
+  /** Opens a game's TV page, as the TV would. A sleeping game takes a few seconds to answer, and is then awake. */
+  async function visit(url: string): Promise<{ ok: boolean; ms: number; error: string | null }> {
+    const from = Date.now();
+    try {
+      const r = await doFetch(url, { signal: AbortSignal.timeout(20_000) });
+      await r.body?.cancel();
+      return { ok: r.ok, ms: Date.now() - from, error: r.ok ? null : `It answered with an error (${r.status}).` };
+    } catch (e) {
+      const slow = (e as Error).name === 'TimeoutError';
+      return { ok: false, ms: Date.now() - from, error: slow ? 'It did not answer within 20 seconds.' : 'It could not be reached.' };
+    }
+  }
+  // While a screen or the host panel is open, no game is left to fall asleep: switching to it is then instant.
+  let visited = -Infinity;
+  let rounds: ReturnType<typeof setInterval> | null = null;
+  function keepWarm() {
+    if (now() - visited < VISIT_EVERY - 5000) return;
+    visited = now();
+    const byOrigin = new Map(db.night.apps.map((a) => [new URL(a.display).origin, a.display]));
+    for (const url of byOrigin.values()) void visit(url).then((v) => { if (!v.ok) console.warn('keep warm', url, v.error); });
+  }
+
   app.get('/api/night/state', (_req, res) => { res.set('Cache-Control', 'no-store').json(state()); });
   app.get('/api/night/stream', (req, res) => {
     sse(res);
     res.write(`retry: 2000\nevent: night\ndata: ${JSON.stringify(state())}\n\n`);
     clients.add(res);
+    keepWarm();
+    if (!rounds) { rounds = setInterval(keepWarm, VISIT_EVERY); rounds.unref(); }
     const ping = setInterval(() => res.write(`event: ping\ndata: ${now()}\n\n`), 15_000);
-    req.on('close', () => { clearInterval(ping); clients.delete(res); });
+    req.on('close', () => {
+      clearInterval(ping);
+      clients.delete(res);
+      if (!clients.size && rounds) { clearInterval(rounds); rounds = null; }
+    });
   });
+
+  /** Before the show: is every game up, and does Bingo have all its songs and number calls? */
+  api.get('/night/check', wrap(async (_req, res) => {
+    const [apps, sound] = await Promise.all([
+      Promise.all(db.night.apps.map(async ({ key, name, emoji, display }) => ({ key, name, emoji, ...await visit(display) }))),
+      soundCheck(),
+    ]);
+    const out: NightCheck = { at: now(), apps, ...sound };
+    res.set('Cache-Control', 'no-store').json(out);
+  }));
 
   /** Put a game (or "home", the schedule) on the TV. `itemId` marks where the night has got to. */
   api.post('/night/show', wrap(async (req, res) => {

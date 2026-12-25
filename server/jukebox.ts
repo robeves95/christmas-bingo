@@ -50,6 +50,9 @@ export function splitTitle(raw: string, channel: string): { artist: string; titl
   return { artist: clean(artist).slice(0, 60), title: (clean(m ? m[2] : raw) || raw).replace(/^["“]|["”]$/g, '').slice(0, 90) };
 }
 
+/** YouTube's error codes for a video that will never play here: a bad id, removed, or blocked by its owner. */
+const NEVER = [2, 100, 101, 150];
+
 const playable = (j: Jukebox) => j.lists[j.mode].filter((t) => !t.bad);
 
 /** The songs in YouTube's answer to a search: ordinary videos between 45 seconds and 12 minutes, no live streams. */
@@ -159,10 +162,13 @@ export function mountJukebox(app: Router, api: Router, { db, store, media, now, 
   }));
   app.post('/api/jukebox/failed', wrap(async (req, res) => {
     const seq = Number(req.body?.seq);
+    const code = req.body?.code;
+    // A dropped connection is not the song's fault: skip it this time, but keep it in the list.
+    const never = typeof code !== 'number' || NEVER.includes(code);
     await change((j) => {
       if (seq !== j.seq) return;
       const t = j.lists[j.mode].find((x) => x.id === j.nowId);
-      if (t) t.bad = true;
+      if (t && never) t.bad = true;
       j.nextId = j.nextId === j.nowId ? null : j.nextId;
       start(j);
     });

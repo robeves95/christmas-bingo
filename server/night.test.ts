@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import type { NightState } from '../shared/types.ts';
+import type { NightCheck, NightState } from '../shared/types.ts';
 import { createApp } from './app.ts';
 import { FileStore, LocalMediaStore } from './store/file.ts';
 
@@ -13,6 +13,13 @@ let dir = '';
 let base = '';
 let token = '';
 let clock = 5_000_000;
+/** Every address the night has visited, in place of the real games. */
+const visits: string[] = [];
+const visit = (async (url: string | URL | Request) => {
+  visits.push(String(url));
+  if (String(url).includes('traitors')) throw new TypeError('fetch failed');
+  return new Response('hello', { status: String(url).includes('karaoke') ? 503 : 200 });
+}) as typeof fetch;
 let app: Awaited<ReturnType<typeof createApp>>;
 let server: ReturnType<Awaited<ReturnType<typeof createApp>>['app']['listen']>;
 
@@ -25,7 +32,7 @@ async function call(method: string, url: string, body?: unknown, auth = true) {
 }
 const night = async () => (await call('GET', '/api/night/state', undefined, false)).body;
 const start = async () => {
-  app = await createApp({ store: new FileStore(dir), media: new LocalMediaStore(dir), password: 'pw', secret: 's', now: () => clock, webDir: path.join(dir, 'web') });
+  app = await createApp({ store: new FileStore(dir), media: new LocalMediaStore(dir), password: 'pw', secret: 's', now: () => clock, webDir: path.join(dir, 'web'), fetch: visit });
   server = app.app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
@@ -87,6 +94,50 @@ describe('the night', () => {
     assert.equal((await call('POST', '/api/night/show', { showing: 'nope' })).status, 404);
     await call('POST', '/api/night/show', { showing: 'home' });
     assert.equal((await night()).currentItem, item.id, 'going back to the schedule keeps the ticks');
+  });
+
+  it('keeps every game awake while a screen is open', async () => {
+    visits.length = 0;
+    const open = async () => {
+      const ctl = new AbortController();
+      const res = await fetch(`${base}/api/night/stream`, { signal: ctl.signal });
+      await res.body!.getReader().read();
+      ctl.abort();
+    };
+    await open();
+    const hosts = visits.map((v) => new URL(v).hostname.split('.')[0]).sort();
+    assert.deepEqual(hosts, ['bingo', 'karaoke', 'races', 'traitors'], 'the jukebox lives at the bingo address');
+    await open();
+    assert.equal(visits.length, 4, 'a second screen does not ask again straight away');
+    clock += 5 * 60_000;
+    await open();
+    assert.equal(visits.length, 8);
+  });
+
+  it('checks the games and the bingo sound before the show', async () => {
+    assert.equal((await call('GET', '/api/night/check', undefined, false)).status, 401);
+    const check = async () => (await call('GET', '/api/night/check')).body as unknown as NightCheck;
+    let c = await check();
+    assert.deepEqual(c.apps.map((a) => [a.key, a.ok]), [['races', true], ['traitors', false], ['bingo', true], ['karaoke', false], ['jukebox', true]]);
+    assert.match(c.apps[3].error!, /503/);
+    const total = c.songs.needed;
+    assert.ok(total >= 30);
+    assert.equal(c.songs.missing.length, total);
+    assert.deepEqual(c.calls, { hostOn: false, needed: 90, missing: [], error: false });
+
+    const media = new LocalMediaStore(dir);
+    const song = app.db.songs.find((s) => app.db.rounds.some((r) => r.type === 'music' && r.list === s.list))!;
+    await media.putObject(`songs/${song.fileName}`, Buffer.alloc(10));
+    await media.putObject('audio/call-1.mp3', Buffer.alloc(10));
+    const audio = (file: string) => ({ text: 'x', audio: { path: `audio/${file}`, text: 'x', voiceId: 'v', modelId: 'm', bytes: 10, at: 0 } });
+    app.db.host.enabled = true;
+    app.db.host.calls = { 1: audio('call-1.mp3'), 2: audio('gone.mp3') } as unknown as typeof app.db.host.calls;
+    c = await check();
+    assert.equal(c.songs.missing.length, total - 1);
+    assert.equal(c.calls.missing.length, 89);
+    assert.ok(c.calls.missing.includes(2), 'a recording whose file has gone counts as missing');
+    app.db.host.enabled = false;
+    app.db.host.calls = {};
   });
 
   it('tells screens straight away', async () => {

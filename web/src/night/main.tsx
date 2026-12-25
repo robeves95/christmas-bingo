@@ -4,6 +4,7 @@ import type { NightApp, NightState } from '../../../shared/types.ts';
 import { Snow } from '../display/Snow.tsx';
 import '../shared/base.css';
 import { useFeed, useServerNow } from '../shared/live.ts';
+import { useWakeLock } from '../shared/wake.ts';
 import './night.css';
 
 const W = 1920;
@@ -45,6 +46,7 @@ function jingle() {
 function Night() {
   const { value: night, online, offset } = useFeed<NightState>('/api/night/stream', '/api/night/state', 'night', (s) => s.serverTime);
   const [started, setStarted] = useState(params.has('autostart'));
+  useWakeLock(started);
   const [scale, setScale] = useState(1);
   // What is actually on screen. It follows `night.showing`, but only swaps while the curtain is closed.
   const [shown, setShown] = useState<string | null>(null);

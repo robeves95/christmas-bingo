@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NightApp, NightItem, NightState } from '../../../shared/types.ts';
+import type { NightApp, NightCheck, NightItem, NightState } from '../../../shared/types.ts';
 import { api, setUnauthorizedHandler, token } from '../shared/api.ts';
 import '../shared/base.css';
 import { useFeed } from '../shared/live.ts';
@@ -113,10 +113,64 @@ function Tonight({ night, openTab }: { night: NightState; openTab: (key: string)
         {msg && <p className={`na-msg ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</p>}
       </section>
 
+      <Check />
       <Schedule night={night} at={at} busy={busy} run={run} show={show} />
       <Setup night={night} busy={busy} run={run} />
     </div>
   );
+}
+
+/** The look round before everyone sits down: is each game up, and does Bingo have all its sound? */
+function Check() {
+  const [found, setFound] = useState<NightCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const look = async () => {
+    setBusy(true); setErr('');
+    try { setFound(await api<NightCheck>('GET', '/night/check')); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const bad = found ? found.apps.filter((a) => !a.ok).length + (found.songs.error || found.songs.missing.length ? 1 : 0) + (found.calls.error || found.calls.missing.length ? 1 : 0) : 0;
+  return (
+    <section className="na-card">
+      <h2>Before the show</h2>
+      <p className="na-help">Opens every game and looks for missing Bingo songs and number calls. It changes nothing, so press it whenever you like.</p>
+      {found && (
+        <ul className="na-checks" aria-busy={busy}>
+          {found.apps.map((a) => (
+            <Line key={a.key} ok={a.ok} title={`${a.emoji} ${a.name}`}>
+              {a.ok ? `Up. It answered in ${(a.ms / 1000).toFixed(1)} seconds.` : `${a.error} Check its address in Set-up below.`}
+            </Line>
+          ))}
+          <Line ok={!found.songs.error && !found.songs.missing.length} title="🎵 Bingo songs">
+            {found.songs.error ? 'The song files could not be looked up. Try again in a moment.'
+              : !found.songs.needed ? 'No music rounds are left tonight.'
+              : !found.songs.missing.length ? `All ${found.songs.needed} have their music.`
+              : <>{found.songs.missing.length} of {found.songs.needed} have no music and will be called in silence. Add them on Bingo's Songs tab.<Names list={found.songs.missing} /></>}
+          </Line>
+          <Line ok={!found.calls.error && !found.calls.missing.length} title="🎙️ Bingo number calls">
+            {!found.calls.needed ? 'No number rounds are left tonight.'
+              : !found.calls.hostOn ? 'The Virtual Host is off, so the TV\u2019s own voice reads the numbers.'
+              : found.calls.error ? 'The recordings could not be looked up. Try again in a moment.'
+              : !found.calls.missing.length ? `The host has recorded all ${found.calls.needed}.`
+              : <>The host has no recording for {found.calls.missing.length} of {found.calls.needed}, so the TV's own voice reads those. To fix it, press Make all audio on Bingo's Host tab.<Names list={found.calls.missing.map(String)} /></>}
+          </Line>
+        </ul>
+      )}
+      <div className="na-foot">
+        <button className="na-btn" disabled={busy} onClick={look}>{busy ? 'Checking…' : found ? 'Check again' : 'Check everything'}</button>
+        {err ? <span className="na-msg err">{err}</span>
+          : found && !busy && <span className={`na-msg ${bad ? 'err' : 'ok'}`}>{bad ? `${bad} ${bad === 1 ? 'thing needs' : 'things need'} a look` : 'All ready'}, checked at {new Date(found.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
+      </div>
+    </section>
+  );
+}
+function Line({ ok, title, children }: { ok: boolean; title: string; children: ReactNode }) {
+  return <li className={ok ? 'ok' : 'bad'}><b aria-label={ok ? 'Ready' : 'Needs a look'}>{ok ? '✓' : '!'}</b><strong>{title}</strong><div>{children}</div></li>;
+}
+function Names({ list }: { list: string[] }) {
+  return <details><summary>Which ones?</summary>{list.join(', ')}</details>;
 }
 
 type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;

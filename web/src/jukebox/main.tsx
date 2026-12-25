@@ -6,6 +6,7 @@ import { JUKE_LABEL, type JukeState, type JukeTrack } from '../../../shared/type
 import { Snow } from '../display/Snow.tsx';
 import '../shared/base.css';
 import { useFeed } from '../shared/live.ts';
+import { useWakeLock } from '../shared/wake.ts';
 import './jukebox.css';
 import { type YTPlayer, youtube } from './youtube.ts';
 
@@ -16,8 +17,12 @@ const FADE = 12;
 /** YouTube shows the video's title over the first few seconds: the picture waits this long before it appears. */
 const TITLE_GONE = 5;
 const params = new URLSearchParams(location.search);
-const report = (what: 'ended' | 'failed', seq: number) =>
-  fetch(`/api/jukebox/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq }) }).catch(() => undefined);
+/** YouTube's error codes for a video that will never play here: a bad id, removed, or blocked by its owner. */
+const NEVER = [2, 100, 101, 150];
+/** Seconds without the song moving on before it is given up: buffering, and anything else (a long advert, perhaps). */
+const STUCK = { buffering: 90, other: 180 };
+const report = (what: 'ended' | 'failed', seq: number, code?: number) =>
+  fetch(`/api/jukebox/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq, code }), signal: AbortSignal.timeout(8000) }).catch(() => undefined);
 /** Where phones go to pick a song: /pick on jukebox.<domain>, /jukebox/pick anywhere else. */
 const pickUrl = `${location.origin}${location.pathname.startsWith('/jukebox') ? '/jukebox/pick' : '/pick'}`;
 
@@ -33,6 +38,7 @@ function arch(d: number) {
 function Jukebox() {
   const { value: state, online } = useFeed<JukeState>('/api/jukebox/stream', '/api/jukebox/state', 'jukebox', (s) => s.serverTime);
   const [started, setStarted] = useState(params.has('autostart'));
+  useWakeLock(started);
   const [scale, setScale] = useState(1);
   const [progress, setProgress] = useState({ at: 0, of: 0 });
   const [front, setFront] = useState(0);
@@ -43,6 +49,8 @@ function Jukebox() {
   const active = useRef(0);
   const loaded = useRef<number | null>(null); // the seq playing on the active player
   const reported = useRef<number | null>(null);
+  const retried = useRef<number | null>(null); // the seq that has had its second chance after a hiccup
+  const moved = useRef({ seq: -1, at: -1, when: 0 }); // when the song last moved on
   const fade = useRef<{ from: number; started: number } | null>(null);
   const reveal = useRef(false); // the new song's picture is still held back
   const live = useRef(state);
@@ -60,10 +68,30 @@ function Jukebox() {
   const next = list.find((t) => t.id === state?.nextId) ?? null;
   const later = state ? state.queue.filter((id) => id !== state.nextId && id !== state.nowId).map((id) => list.find((t) => t.id === id)).filter((t): t is JukeTrack => !!t) : [];
 
-  const tell = (what: 'ended' | 'failed') => {
-    if (loaded.current === null || reported.current === loaded.current) return;
-    reported.current = loaded.current;
-    void report(what, loaded.current);
+  /** Asks for the next song, and keeps asking until it comes: one lost message must not stop the music. */
+  const tell = (what: 'ended' | 'failed', code?: number) => {
+    const seq = loaded.current;
+    if (seq === null || reported.current === seq) return;
+    reported.current = seq;
+    const send = async () => {
+      if (loaded.current !== seq || !players.current[active.current]) return;
+      // The server ignores a song ending while the jukebox is paused, so wait for play.
+      if (live.current?.playing && live.current.seq === seq) await report(what, seq, code);
+      setTimeout(() => void send(), 2500);
+    };
+    void send();
+  };
+
+  /** YouTube would not play it. A video that never will is skipped at once; a hiccup gets one more try first. */
+  const failed = (code: number) => {
+    const seq = loaded.current;
+    if (NEVER.includes(code)) { tell('failed', code); return; }
+    setTimeout(() => {
+      const s = live.current;
+      const track = s?.lists[s.mode].find((t) => t.id === s.nowId);
+      if (!s || loaded.current !== seq || s.seq !== seq) return;
+      if (retried.current !== seq && track) { retried.current = seq; players.current[active.current]?.loadVideoById(track.videoId); } else tell('failed', code);
+    }, 4000);
   };
 
   /** Make the players match the jukebox: the right song, playing or paused, at the right volume. */
@@ -115,7 +143,7 @@ function Jukebox() {
               if (data === 1) { try { players.current[i]?.unloadModule?.('captions'); players.current[i]?.unloadModule?.('cc'); } catch { /* fine */ } }
               if (data === 0 && i === active.current) tell('ended');
             },
-            onError: () => { if (i === active.current) tell('failed'); },
+            onError: ({ data }) => { if (i === active.current) failed(data); },
           },
         });
       });
@@ -146,6 +174,10 @@ function Jukebox() {
       try {
         const [at, of] = [cur.getCurrentTime() || 0, cur.getDuration() || 0];
         setProgress((p) => (Math.abs(p.at - at) >= 0.9 || p.of !== of ? { at, of } : p));
+        const m = moved.current;
+        const st = cur.getPlayerState();
+        if (!s.playing || m.seq !== loaded.current || Math.abs(m.at - at) > 0.2) moved.current = { seq: loaded.current ?? -1, at, when: performance.now() };
+        else if (loaded.current !== null && performance.now() - m.when > (st === 3 ? STUCK.buffering : STUCK.other) * 1000) tell('failed', 0);
         if (reveal.current && at >= TITLE_GONE && cur.getPlayerState() === 1) { reveal.current = false; setFront(active.current); }
         if (s.playing && s.nextId && of > FADE * 3 && of - at <= FADE && cur.getPlayerState() === 1) tell('ended');
       } catch { /* not ready */ }

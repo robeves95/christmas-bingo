@@ -327,6 +327,15 @@ export interface Night {
   changedAt: number;
 }
 export interface NightState extends Night { serverTime: number }
+/** The host's look round before the show: is every game up, and does Bingo have all its sound? */
+export interface NightCheck {
+  at: number;
+  apps: { key: string; name: string; emoji: string; ok: boolean; ms: number; error: string | null }[];
+  /** Songs in the playlists tonight's music rounds use. `error`: the files could not be looked up. */
+  songs: { needed: number; missing: string[]; error: boolean };
+  /** Numbers tonight's rounds can call. With the host off, the TV's own voice reads them all. */
+  calls: { hostOn: boolean; needed: number; missing: number[]; error: boolean };
+}
 
 // ---- Christmas Day jukebox ----------------------------------------------------------------------
 export type JukeMode = 'dinner' | 'party';

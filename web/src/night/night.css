@@ -97,8 +97,15 @@ html.na body { overflow: hidden; }
 .na-apps b { font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .na-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-weight: 700; }
 .na-msg { font-weight: 700; } .na-msg.err { color: var(--berry); } .na-msg.ok { color: var(--pine); }
+.na-checks { list-style: none; margin: 0; padding: 0; }
+.na-checks[aria-busy=true] { opacity: .5; }
+.na-checks li { display: grid; grid-template-columns: 28px 190px 1fr; gap: 10px; align-items: start; padding: 8px 0; border-top: 2px solid #E4DBCB; }
+.na-checks b { width: 26px; height: 26px; display: grid; place-items: center; color: #fff; background: var(--pine); }
+.na-checks .bad b { background: var(--berry); }
+.na-checks summary { cursor: pointer; font-weight: 700; }
 .na-login { max-width: 360px; margin: 12vh auto; display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 720px) {
+  .na-checks li { grid-template-columns: 28px 1fr; } .na-checks li > div { grid-column: 2; }
   .na-row { grid-template-columns: 70px 1fr; } .na-row .acts { grid-column: 1 / -1; justify-content: flex-start; }
   .na-apps { grid-template-columns: 50px 1fr; }
 }
