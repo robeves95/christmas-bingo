@@ -142,6 +142,21 @@ describe('the jukebox', () => {
     assert.equal((await call('POST', '/api/jukebox/now', { id: broken })).status, 404);
   });
 
+  it('skips a song that only had a hiccup, but keeps it in the list', async () => {
+    let s = await juke();
+    const { nowId, seq } = s;
+    await call('POST', '/api/jukebox/failed', { seq, code: 5 }, false);
+    await call('POST', '/api/jukebox/failed', { seq, code: 5 }, false); // asked twice: moves on once
+    s = await juke();
+    assert.equal(s.seq, seq + 1);
+    assert.notEqual(s.nowId, nowId);
+    assert.ok(!s.lists.dinner.find((t) => t.id === nowId)!.bad);
+    const blocked = s.nowId;
+    await call('POST', '/api/jukebox/failed', { seq: s.seq, code: 150 }, false);
+    s = await juke();
+    assert.equal(s.lists.dinner.find((t) => t.id === blocked)!.bad, true);
+  });
+
   it('switches to the party list with its own volume', async () => {
     await call('POST', '/api/jukebox/volume', { volume: 20 });
     const s = (await call('POST', '/api/jukebox/mode', { mode: 'party' })).body;

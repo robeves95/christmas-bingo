@@ -4,6 +4,7 @@ import type { Me, PlayerView, PrizeKind, PublicRound, PublicState } from '../../
 import { PRIZE_LABEL } from '../../../shared/types.ts';
 import { Ball, Logo } from '../shared/Logo.tsx';
 import { usePlayerView, useServerNow } from '../shared/live.ts';
+import { useWakeLock } from '../shared/wake.ts';
 import { money } from '../shared/money.ts';
 import { playBuzzer, playFanfare, playPop, unlockSound } from '../shared/sound.ts';
 
@@ -23,19 +24,6 @@ async function post<T>(code: string, action: string, body: unknown): Promise<T> 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? 'That did not work. Try again.');
   return data as T;
-}
-
-/** Keeps the phone awake while the bingo is on (where the browser allows it). */
-function useWakeLock() {
-  useEffect(() => {
-    type Lock = { release(): Promise<void> };
-    let lock: Lock | null = null;
-    const nav = navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<Lock> } };
-    const get = () => { if (document.visibilityState === 'visible') nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
-    get();
-    document.addEventListener('visibilitychange', get);
-    return () => { document.removeEventListener('visibilitychange', get); void lock?.release().catch(() => undefined); };
-  }, []);
 }
 
 export function Play() {

@@ -63,7 +63,9 @@ Rounds, names, prize shares and silly bonus prizes can all be changed in **Admin
 5. When someone hits BINGO correctly, calling stops and the TV celebrates. Press **Pay out & carry on**.
    Two winners on the same call? Split it, or hold a dance-off and pick one.
 6. The Live tab lists who is closest, and what to pay each winner. If somebody has won and not noticed,
-   press **Call it for them**. **Undo** steps back one move.
+   press **Call it for them**. **Undo** steps back one move at a time: the last
+   song or number (called by hand or automatically), the bingo that stopped the round, or the last pay-out. It also
+   pauses automatic calling, so press **Call automatically** when you are ready.
 
 Good to know: a phone that locks or loses the page just scans the ticket again and carries on. A wrong
 BINGO locks that player's button for 10 seconds. Song titles stay hidden on the TV until the clip ends.
@@ -76,8 +78,14 @@ Bingo also looks after the TV for the rest of the night, so nobody has to change
 2. On your laptop or phone open **`night.fordycechristmas.app/admin`** (same password as the Bingo admin).
 3. Press a game, or **Next on the schedule**: the curtains close on the TV, the game is named, and they open on
    that game's own TV page. **Schedule** brings the schedule back, with what has been played ticked off.
-4. Each game's own admin is a tab along the top, so everything is run from the one page. You log in to each
+4. **Before the show → Check everything** opens every game and lists any Bingo song with no music and any number the
+   host has not recorded. It changes nothing.
+5. Each game's own admin is a tab along the top, so everything is run from the one page. You log in to each
    game once in its tab.
+
+While the main screen or this page is open, every game is visited every four minutes so none of them is asleep when
+you switch to it, and the browser is asked to keep the TV's screen on. (A TV's own power-saving timer can still turn
+it off: check its settings.)
 
 `night.` is the same Bingo service under a second name (`deploy.sh` maps both); the pages are also at `/night` and
 `/night/admin` on the Bingo address.
@@ -109,7 +117,9 @@ and the one up next on title strips underneath.
   so YouTube's title has gone, and the old picture leaves before the end-of-video suggestions. Adverts cannot be hidden.
 - **Songs:** about fifty starter songs in each list. To add your own, paste YouTube video links, or a link to a
   whole playlist (Public or Unlisted), in the controls; the names come from YouTube. A video that will not play
-  (removed, or blocked from other sites by its owner) is skipped, marked and not offered again.
+  (removed, or blocked from other sites by its owner) is skipped, marked and not offered again. If the wifi drops, the
+  jukebox keeps asking for the next song until it gets it; a song stuck loading for a minute and a half is skipped
+  but stays in the list.
 - **Pictures:** add your own in the controls. They show on the jukebox's screen between songs and softly behind it.
 - It is also one of the games on the night's main screen (`/night/admin`).
 

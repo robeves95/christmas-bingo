@@ -30,9 +30,14 @@ export function youtube(): Promise<YTApi> {
     if (window.YT?.Player) { resolve(window.YT); return; }
     const before = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => { before?.(); resolve(window.YT!); };
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    document.head.appendChild(s);
+    const load = () => {
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      // No internet at that moment: keep trying rather than sit silent all evening.
+      s.onerror = () => { s.remove(); setTimeout(load, 3000); };
+      document.head.appendChild(s);
+    };
+    load();
   });
   return loading;
 }

@@ -3,6 +3,7 @@ import type { CallView, PrizeKind, PublicRound, PublicState, RoundType } from '.
 import { PRIZE_LABEL } from '../../../shared/types.ts';
 import { Ball, Logo } from '../shared/Logo.tsx';
 import { useLiveState, useServerNow } from '../shared/live.ts';
+import { useWakeLock } from '../shared/wake.ts';
 import { money } from '../shared/money.ts';
 import { playBuzzer, playFanfare, playPop, unlockSound } from '../shared/sound.ts';
 import { Confetti } from './Confetti.tsx';
@@ -29,6 +30,7 @@ export function Display() {
   const { state, online, offset } = useLiveState();
   const scale = useStageScale();
   const [started, setStarted] = useState(params.has('autostart'));
+  useWakeLock(started);
 
   useEffect(() => { document.title = state ? `${state.night.title} · TV` : 'Bongo Bingo · TV'; }, [state?.night.title]);
 

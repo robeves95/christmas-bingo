@@ -153,7 +153,31 @@ describe('API', () => {
     assert.equal((await call('POST', '/api/control/undo')).status, 200);
     s = (await (await fetch(`${base}/api/public/state`)).json()) as PublicState;
     assert.equal(s.phase, 'bingo', 'undo goes back to the bingo');
+    const drawn = s.round!.drawn;
+    assert.equal((await call('POST', '/api/control/undo')).status, 200);
+    s = (await (await fetch(`${base}/api/public/state`)).json()) as PublicState;
+    assert.equal(s.phase, 'playing', 'a second undo takes back the bingo itself');
+    assert.equal(s.round!.drawn, drawn);
+    assert.equal((await call<{ ok: boolean }>('POST', `/api/play/${code}/bingo`, { roundId })).body.ok, true);
+
     await call('POST', '/api/control/resolve');
+  });
+
+  it('undoes one automatic call at a time', async () => {
+    const drawn = async () => (await overview()).state.round!.drawn;
+    const before = await drawn();
+    await call('POST', '/api/control/auto', { on: true });
+    for (let want = before + 1; want <= before + 3; want++) {
+      clock += 60_000;
+      for (let i = 0; i < 40 && await drawn() < want; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(await drawn(), want);
+    }
+    await call('POST', '/api/control/undo');
+    assert.equal(await drawn(), before + 2);
+    assert.equal((await overview()).state.auto, false, 'calling waits for the host after an undo');
+    await call('POST', '/api/control/undo');
+    await call('POST', '/api/control/undo');
+    assert.equal(await drawn(), before);
   });
 
   it('lets admin call bingo for a player who has not noticed', async () => {

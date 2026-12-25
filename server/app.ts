@@ -6,7 +6,7 @@ import path from 'node:path';
 import { CALLS } from '../shared/fun.ts';
 import { fileNameFor, PLAYLISTS, SONGS_PREFIX } from '../shared/songs.ts';
 import type {
-  AdminSong, Clip, HostItem, HostView, Overview, Phase, PlayerView, PublicState, Round, Song, Ticket, WinKind,
+  AdminSong, Clip, HostItem, HostView, NightCheck, Overview, Phase, PlayerView, PublicState, Round, Song, Ticket, WinKind,
 } from '../shared/types.ts';
 import { PHASES, WIN_KINDS } from '../shared/types.ts';
 import { Auth } from './auth.ts';
@@ -33,6 +33,8 @@ export interface AppOptions {
   publicUrl?: string;
   now?: () => number;
   rng?: () => number;
+  /** How the night reaches the other games (swapped in tests). */
+  fetch?: typeof fetch;
 }
 
 const id = () => randomUUID().replace(/-/g, '').slice(0, 16);
@@ -65,7 +67,7 @@ export async function createApp(opts: AppOptions) {
   const history: string[] = [];
   const snapshot = () => {
     history.push(JSON.stringify({ meta: db.meta, rounds: db.rounds }));
-    if (history.length > 15) history.shift();
+    if (history.length > 60) history.shift();
   };
 
   // ---- songs: which MP3s are in the bucket ---------------------------------------------------
@@ -231,7 +233,10 @@ export async function createApp(opts: AppOptions) {
     const due = nextCallAt(db, r);
     if (due === null || now() < due) return;
     mutate(async () => {
-      if (autoStep(db, now())) { await saveGame(); afterCall(); }
+      snapshot();
+      let called = false;
+      try { called = autoStep(db, now()); } finally { if (!called) history.pop(); }
+      if (called) { await saveGame(); afterCall(); }
     }).catch((e) => console.error('auto call', e));
   }, 250);
   ticker.unref();
@@ -347,7 +352,9 @@ export async function createApp(opts: AppOptions) {
     const t = ticketFor(req);
     if ((lockedUntil.get(t.id) ?? 0) > now()) throw new RuleError('Steady on. Wait a few seconds after a false call.', 429);
     const out = await mutate(async () => {
+      snapshot();
       const r = claimBingo(db, t.id, now(), rng);
+      if (!r.ok || !r.first) history.pop(); // only the bingo that stops the round is a step to undo
       if (r.ok) { await saveGame(); if (r.first) { stopHost(); } announceWinner(); }
       else if (db.meta.phase === 'playing') {
         lockedUntil.set(t.id, now() + 10_000);
@@ -917,7 +924,28 @@ export async function createApp(opts: AppOptions) {
     res.json({ ok: true });
   }));
 
-  mountNight(app, api, { db, store, now, mutate, wrap, sse });
+  /** Does Bingo have the sound it needs for the rounds still to come? */
+  async function soundCheck(): Promise<Pick<NightCheck, 'songs' | 'calls'>> {
+    const look = (prefix: string) => media.list(prefix).then((l) => new Set(l)).catch((e) => { console.error('sound check', e); return null; });
+    const [songs, audio] = await Promise.all([look(SONGS_PREFIX), look('audio/')]);
+    const rounds = db.rounds.filter((r) => r.status !== 'done');
+    const lists = new Set(rounds.filter((r) => r.type === 'music').map((r) => r.list));
+    const wanted = db.songs.filter((s) => lists.has(s.list));
+    const top = rounds.some((r) => r.type === 'classic') ? 90 : rounds.some((r) => r.type === 'speed') ? 30 : 0;
+    const numbers = Array.from({ length: top }, (_, i) => i + 1);
+    return {
+      songs: {
+        needed: wanted.length, error: !songs,
+        missing: songs ? wanted.filter((s) => !songs.has(SONGS_PREFIX + s.fileName)).map((s) => `${s.title} · ${s.artist}`) : [],
+      },
+      calls: {
+        hostOn: db.host.enabled, needed: numbers.length, error: !audio,
+        missing: db.host.enabled && audio ? numbers.filter((n) => { const a = db.host.calls[String(n)]?.audio; return !a || !audio.has(a.path); }) : [],
+      },
+    };
+  }
+
+  mountNight(app, api, { db, store, now, mutate, wrap, sse, soundCheck, fetch: opts.fetch });
   mountJukebox(app, api, { db, store, media, now, rng, mutate, wrap, sse });
 
   app.use('/api', api);
